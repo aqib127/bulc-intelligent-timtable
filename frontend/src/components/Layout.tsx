@@ -1,22 +1,39 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Calendar, LogOut, Building2, GraduationCap,
+  Users, DoorOpen, Layers, Upload, Moon, Sun,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../lib/auth";
-
-const NAV = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/schedules", label: "Schedules", icon: Calendar, end: false },
-];
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("iutsos.theme") === "dark";
+    setDark(saved);
+    document.documentElement.classList.toggle("dark", saved);
+  }, []);
+
+  const toggleTheme = () => {
+    const next = !dark;
+    setDark(next);
+    localStorage.setItem("iutsos.theme", next ? "dark" : "light");
+    document.documentElement.classList.toggle("dark", next);
+  };
 
   const onLogout = () => {
     logout();
     navigate("/login", { replace: true });
   };
+
+  const role = user?.role ?? "";
+  const homeLabel =
+    role === "TEACHER" ? "My Schedule" :
+    role === "STUDENT" ? "My Timetable" :
+    "Dashboard";
 
   return (
     <div className="shell">
@@ -27,29 +44,54 @@ export default function Layout() {
             <div className="sidebar-title">IUTSOS</div>
             <div className="sidebar-sub">BULC</div>
           </div>
+          <button className="btn-icon theme-toggle" onClick={toggleTheme} title={dark ? "Light mode" : "Dark mode"}>
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
         </div>
 
         <nav className="sidebar-nav">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `nav-link${isActive ? " active" : ""}`
-              }
-            >
-              <Icon size={18} />
-              <span>{label}</span>
+          <NavLink to="/" end className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+            <LayoutDashboard size={18} />
+            <span>{homeLabel}</span>
+          </NavLink>
+
+          {role === "ADMIN" && (
+            <NavLink to="/schedules" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+              <Calendar size={18} />
+              <span>Schedules</span>
             </NavLink>
-          ))}
-          <div className="nav-section">Data</div>
-          <NavLink to="/ref/departments" className="nav-link muted">
-            <Building2 size={18} /><span>Departments</span>
-          </NavLink>
-          <NavLink to="/ref/courses" className="nav-link muted">
-            <GraduationCap size={18} /><span>Courses</span>
-          </NavLink>
+          )}
+
+          {role === "ADMIN" && (
+            <>
+              <div className="nav-section">Data</div>
+              <NavLink to="/departments" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+                <Building2 size={18} />
+                <span>Departments</span>
+              </NavLink>
+              <NavLink to="/courses" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+                <GraduationCap size={18} />
+                <span>Courses</span>
+              </NavLink>
+              <NavLink to="/teachers" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+                <Users size={18} />
+                <span>Faculty</span>
+              </NavLink>
+              <NavLink to="/rooms" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+                <DoorOpen size={18} />
+                <span>Rooms</span>
+              </NavLink>
+              <NavLink to="/sections" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+                <Layers size={18} />
+                <span>Sections</span>
+              </NavLink>
+              <div className="nav-section">Import</div>
+              <NavLink to="/data-import" className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
+                <Upload size={18} />
+                <span>Data Import</span>
+              </NavLink>
+            </>
+          )}
         </nav>
 
         <div className="sidebar-footer">

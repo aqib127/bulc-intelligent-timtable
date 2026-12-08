@@ -45,6 +45,7 @@ export interface Room {
   id: number;
   room_code: string;
   building: string;
+  floor: number | null;
   capacity: number;
   room_type: string;
   is_active: boolean;
@@ -108,5 +109,15 @@ export interface GenerateResponse {
   hard_violations: number;
   soft_penalty: number;
   entries_count: number;
+  runtime_s: number;
+}
+
+export interface RescheduleResponse {
+  timetable_id: number;
+  removed: number;
+  repaired: number;
+  failed: number;
+  penalty_before: number;
+  penalty_after: number;
   runtime_s: number;
 }

@@ -1,0 +1,103 @@
+department_code,code,title,credit_hours,lecture_hours,lab_hours,course_type
+CS,AIC 202,Programming for Artificial Intelligence,2,2,0,LECTURE
+CS,AIC 301,Elective 5 (ML),2,2,0,LECTURE
+CS,AIC 401,Elective 5 (DL),2,2,0,LECTURE
+CS,AIC 706,AI for HealthCare Applications,3,3,0,LECTURE
+CS,AIL 202,Programming for Artificial Intelligence Lab,1,0,1,LAB
+CS,AIL 301,Elective 5 (ML) Lab,1,0,1,LAB
+CS,AIL 401,Elective 5 (DL Lab),1,0,1,LAB
+CS,BES 103,Social Sciences Elective (Citical Thinking),3,3,0,LECTURE
+CS,CEL 122,Digital Design Lab,1,0,1,LAB
+CS,CEL 223,Computer Communication & Networks (Lab),1,0,1,LAB
+CS,CEL 323,Computer Organization and Assembly Language-Lab,1,0,1,LAB
+CS,CEL-122,Digital Design Lab,1,0,1,LAB
+CS,CEN 122,Digital Design,2,2,0,LECTURE
+CS,CEN 223,Computer Communication & Networks,3,3,0,LECTURE
+CS,CEN 323,Computer Organization and Assembly Language,2,2,0,LECTURE
+CS,CEN-122,Digital Design,2,2,0,LECTURE
+CS,CSC 113,Computer Programming,3,3,0,LECTURE
+CS,CSC 114,Introduction to Information & Communication Technology,2,2,0,LECTURE
+CS,CSC 210,Object Oriented Programming,3,3,0,LECTURE
+CS,CSC 220,Database Management Systems,3,3,0,LECTURE
+CS,CSC 221,Data Structures & Algorithm,3,3,0,LECTURE
+CS,CSC 308,Professional Practices and Ethics,2,2,0,LECTURE
+CS,CSC 315,Theory of Automata,3,3,0,LECTURE
+CS,CSC 320,Operating System,3,3,0,LECTURE
+CS,CSC 321,Design and Analysis of Algorithms,3,3,0,LECTURE
+CS,CSC 323,Compiler Contruction,2,2,0,LECTURE
+CS,CSC 327,Computer Architecture,2,2,0,LECTURE
+CS,CSC 341,Elective 2 (MAD),2,2,0,LECTURE
+CS,CSC 407,Information Security,3,3,0,LECTURE
+CS,CSC 411,Artificial Intelligence,2,2,0,LECTURE
+CS,CSC 412,Artificial Intelligence,3,3,0,LECTURE
+CS,CSC 413,Elective 4 Introduction to Machine Learning,2,2,0,LECTURE
+CS,CSC 452,Elective 7 (Data mining),3,3,0,LECTURE
+CS,CSC 454,Elective 6 Data Warehousing (3+0 or 2+1),3,3,0,LECTURE
+CS,CSC 464,Elective 7 (Computer Vision),3,3,0,LECTURE
+CS,CSC 470,Advanced Databases,2,2,0,LECTURE
+CS,CSC 487,Elective 1 (IDS),2,2,0,LECTURE
+CS,CSC 488,Elective 4 (Big Data Analystics),2,2,0,LECTURE
+CS,CSC 490,Elective 3 (ICC),3,3,0,LECTURE
+CS,CSC 711,Advanced Artificial Intelligence,3,3,0,LECTURE
+CS,CSL 113,Computer Programming Lab,1,0,1,LAB
+CS,CSL 114,Introduction to Information & Communication Technology Lab,1,0,1,LAB
+CS,CSL 210,Object Oriented Programming Lab,1,0,1,LAB
+CS,CSL 220,Database Management Systems Lab,1,0,1,LAB
+CS,CSL 221,Data Structures & Algorithm Lab,1,0,1,LAB
+CS,CSL 320,Operating System Lab,1,0,1,LAB
+CS,CSL 323,Compiler Contruction Lab,1,0,1,LAB
+CS,CSL 327,Computer Architecture Lab,1,0,1,LAB
+CS,CSL 341,Elective 2 (MAD-Lab),1,0,1,LAB
+CS,CSL 411,Artificial Intelligence Lab,1,0,1,LAB
+CS,CSL 413,Elective 4 Introduction to Machine Learning Lab,1,0,1,LAB
+CS,CSL 470,Advanced Databases Lab,1,0,1,LAB
+CS,CSL 487,Elective 1 (IDS Lab),1,0,1,LAB
+CS,CSL 488,Elective 4 (Big Data Analystics-Lab),1,0,1,LAB
+CS,DSC 707,Deep Learning,3,3,0,LECTURE
+CS,DSC 708,Statistical and Mathematical Methods for Data Analysis,3,3,0,LECTURE
+CS,ENG 101,Functional English,3,3,0,LECTURE
+CS,ENG 123,Expository Writing,3,3,0,LECTURE
+CS,ENG 134,Communication Skills,2,2,0,LECTURE
+CS,ENG134,Communication Skills,2,2,0,LECTURE
+CS,ESC 499,Project – II,3,3,0,LECTURE
+CS,ESC 701,Research Methodology,3,3,0,LECTURE
+CS,ESC 801,Research Methods in PhD Studies,3,3,0,LECTURE
+CS,FYP 400,FYP,3,3,0,LECTURE
+CS,GSC 110,Applied Calculus & Analytical Geometery,3,3,0,LECTURE
+CS,GSC 114,Applied Physics,2,2,0,LECTURE
+CS,GSC 121,Linear Algebra,3,3,0,LECTURE
+CS,GSC 122,Probability & Statistics,3,3,0,LECTURE
+CS,GSC 211,Multivariable Calculus,3,3,0,LECTURE
+CS,GSC 221,Discrete Mathematics,3,3,0,LECTURE
+CS,GSC-121,Linear Algebra,3,3,0,LECTURE
+CS,GSL 113,Applied physics Lab,1,0,1,LAB
+CS,HSS 219,Civic and Community Engagement,2,2,0,LECTURE
+CS,HSS 423,Entrepreneurship,2,2,0,LECTURE
+CS,ISL 101,Islamic Studies/Ethics,2,2,0,LECTURE
+CS,ISL 101 / HSS 116,Islamic studies / Ethics,2,2,0,LECTURE
+CS,ISL 101/HSS 116,Islamic Studies/Ethics,2,2,0,LECTURE
+CS,ISL 110,Understanding Quran-III,3,3,0,LECTURE
+CS,ISL 111,Understanding Quran IV,3,3,0,LECTURE
+CS,ISL 112,Understanding Quran V,3,3,0,LECTURE
+CS,ISL 203,Fehmul Quran - I,1,1,0,LECTURE
+CS,ISL 204,Fehm ul quran II,1,0,1,LAB
+CS,ITB 471,Elective 5 E Commerce (Option1) *,3,3,0,LECTURE
+CS,ITC 226,Web Systems and Technologies,2,2,0,LECTURE
+CS,ITC 312,System and Network Administration,3,3,0,LECTURE
+CS,ITC 324,Information Technology Infrastructure,3,3,0,LECTURE
+CS,ITC 327,Database Administration and Management,2,2,0,LECTURE
+CS,ITC 411,Cyber Security,3,3,0,LECTURE
+CS,ITC 422,Virtual Systems & Services,3,3,0,LECTURE
+CS,ITL 226,Web Systems and Technologies Lab,1,0,1,LAB
+CS,ITL 312,System and Network Administration Lab,1,0,1,LAB
+CS,ITL 327,Database Administration and Management Lab,1,0,1,LAB
+CS,ITL 422,Virtual Systems & Services Lab,1,0,1,LAB
+CS,MGT 242,Elective Supporting Course (OTB),3,3,0,LECTURE
+CS,MKT 110,University Elective – IV Principles of Mkt,3,3,0,LECTURE
+CS,PAK 103,Pakistan Studies & Global Perspective,2,2,0,LECTURE
+CS,SEL 320,Elective 6 (HCI Lab),1,0,1,LAB
+CS,SEN 220,Software Engineering,3,3,0,LECTURE
+CS,SEN 320,Human Computer Interaction Lab,1,0,1,LAB
+CS,SEN 321,Human Computer Interaction,2,2,0,LECTURE
+CS,SEN 802,Special Topics in Software Enginnering,3,3,0,LECTURE
+CS,SEN 819,Advance Neural Network & Fuzzy Logic,3,3,0,LECTURE

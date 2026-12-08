@@ -39,8 +39,6 @@ async def save_timetable(
     await db.flush()
 
     for session in state.sessions.values():
-        # A lab occupies 3 slots; the DB row stores one slot per entry,
-        # so a lab becomes 3 TimetableEntry rows sharing the offering_id.
         for slot_id in session.slot_ids:
             db.add(TimetableEntry(
                 timetable_id=tt.id,
@@ -55,14 +53,22 @@ async def save_timetable(
     return tt
 
 
-async def list_timetables(db: AsyncSession, term_id: int | None = None) -> list[Timetable]:
+async def list_timetables(
+    db: AsyncSession, term_id: int | None = None,
+) -> list[Timetable]:
     stmt = select(Timetable).order_by(Timetable.created_at.desc())
     if term_id:
         stmt = stmt.where(Timetable.academic_term_id == term_id)
     return (await db.execute(stmt)).scalars().all()
 
 
-async def get_grid(db: AsyncSession, timetable_id: int) -> TimetableGridResponse | None:
+async def get_grid(
+    db: AsyncSession,
+    timetable_id: int,
+    *,
+    teacher_id: int | None = None,
+    section_id: int | None = None,
+) -> TimetableGridResponse | None:
     tt = await db.get(Timetable, timetable_id)
     if tt is None:
         return None
@@ -108,11 +114,12 @@ async def get_grid(db: AsyncSession, timetable_id: int) -> TimetableGridResponse
             select(Teacher).where(Teacher.id.in_(teacher_ids))
         )).scalars().all()
     }
+    user_ids = {t.user_id for t in teachers.values()}
     users = {
         u.id: u for u in (await db.execute(
-            select(User).where(User.id.in_({t.user_id for t in teachers.values()}))
+            select(User).where(User.id.in_(user_ids))
         )).scalars().all()
-    }
+    } if user_ids else {}
     rooms = {
         r.id: r for r in (await db.execute(
             select(Room).where(Room.id.in_(room_ids))
@@ -126,13 +133,23 @@ async def get_grid(db: AsyncSession, timetable_id: int) -> TimetableGridResponse
 
     grid: list[GridEntry] = []
     for e in entries:
-        o = offerings[e.course_offering_id]
-        c = courses[o.course_id]
-        sec = sections[o.section_id]
+        o = offerings.get(e.course_offering_id)
+        if o is None:
+            continue
+        if teacher_id is not None and o.teacher_id != teacher_id:
+            continue
+        if section_id is not None and o.section_id != section_id:
+            continue
+        c = courses.get(o.course_id)
+        sec = sections.get(o.section_id)
+        if c is None or sec is None:
+            continue
         t = teachers.get(o.teacher_id) if o.teacher_id else None
-        teacher_name = users[t.user_id].full_name if t else "—"
-        room = rooms[e.room_id]
-        slot = slots[e.time_slot_id]
+        teacher_name = users[t.user_id].full_name if (t and t.user_id in users) else "—"
+        room = rooms.get(e.room_id)
+        slot = slots.get(e.time_slot_id)
+        if room is None or slot is None:
+            continue
 
         grid.append(GridEntry(
             offering_id=e.course_offering_id,

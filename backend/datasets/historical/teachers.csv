@@ -1,0 +1,78 @@
+full_name,email,employee_code,department_code,max_weekly_hours
+Abdul Hafeez,abdul.hafeez@bulc.edu.pk,H-001,CS,18
+Abdul Qadir,abdul.qadir@bulc.edu.pk,H-002,CS,18
+Amin Ullah,amin.ullah@bulc.edu.pk,H-003,CS,18
+Ammara Abdullah,ammara.abdullah@bulc.edu.pk,H-004,CS,18
+Aneeqa Naeem,aneeqa.naeem@bulc.edu.pk,H-005,CS,18
+Anna Bashir (VFM),anna.vfm@bulc.edu.pk,H-006,CS,18
+Ansar Siddique,ansar.siddique@bulc.edu.pk,H-007,CS,18
+Aqsa,aqsa@bulc.edu.pk,H-008,CS,18
+Aqsa Javed,aqsa.javed@bulc.edu.pk,H-009,CS,18
+Aroosa,aroosa@bulc.edu.pk,H-010,CS,18
+Asif Masood,asif.masood@bulc.edu.pk,H-011,CS,18
+Asma Riffat,asma.riffat@bulc.edu.pk,H-012,CS,18
+Azeem (IPFP),azeem.ipfp@bulc.edu.pk,H-013,CS,18
+Azeem(IPFP),azeemipfp@bulc.edu.pk,H-014,CS,18
+Dawood Akram,dawood.akram@bulc.edu.pk,H-015,CS,18
+Faran Aslam,faran.aslam@bulc.edu.pk,H-016,CS,18
+Farwa Khalid,farwa.khalid@bulc.edu.pk,H-017,CS,18
+Fatima Siddiqui,fatima.siddiqui@bulc.edu.pk,H-018,CS,18
+Hafsa Faiz,hafsa.faiz@bulc.edu.pk,H-019,CS,18
+Hoor Fatima Yousaf,hoor.yousaf@bulc.edu.pk,H-020,CS,18
+Humaid Atif,humaid.atif@bulc.edu.pk,H-021,CS,18
+Husnain Iqbal,husnain.iqbal@bulc.edu.pk,H-022,CS,18
+Iqra Nazir (VFM),iqra.vfm@bulc.edu.pk,H-023,CS,18
+Iqra Shahid,iqra.shahid@bulc.edu.pk,H-024,CS,18
+Iram Noreen,iram.noreen@bulc.edu.pk,H-025,CS,18
+Junaid,junaid@bulc.edu.pk,H-026,CS,18
+Junaid Nasir,junaid.nasir@bulc.edu.pk,H-027,CS,18
+Khawaja Qasim,khawaja.qasim@bulc.edu.pk,H-028,CS,18
+Khurram Jaffry,khurram.jaffry@bulc.edu.pk,H-029,CS,18
+M Saqib Sohail,m.sohail@bulc.edu.pk,H-030,CS,18
+M. Sauood,m.sauood@bulc.edu.pk,H-031,CS,18
+Maryam Shabbir,maryam.shabbir@bulc.edu.pk,H-032,CS,18
+Mehak Yaseen,mehak.yaseen@bulc.edu.pk,H-033,CS,18
+Mehreen,mehreen@bulc.edu.pk,H-034,CS,18
+Mehreen Tariq,mehreen.tariq@bulc.edu.pk,H-035,CS,18
+Mudassar,mudassar@bulc.edu.pk,H-036,CS,18
+Munazza Sher,munazza.sher@bulc.edu.pk,H-037,CS,18
+Nadeem Sarwar,nadeem.sarwar@bulc.edu.pk,H-038,CS,18
+Nadia Shakir,nadia.shakir@bulc.edu.pk,H-039,CS,18
+Noman Sarwar,noman.sarwar@bulc.edu.pk,H-040,CS,18
+Noor Fatima,noor.fatima@bulc.edu.pk,H-041,CS,18
+Nosheen Hussain,nosheen.hussain@bulc.edu.pk,H-042,CS,18
+ODL,odl@bulc.edu.pk,H-043,CS,18
+ODL/ Humaid Atif,odl.atif@bulc.edu.pk,H-044,CS,18
+Rabia Abrar,rabia.abrar@bulc.edu.pk,H-045,CS,18
+Rabia Masood,rabia.masood@bulc.edu.pk,H-046,CS,18
+Ramshah,ramshah@bulc.edu.pk,H-047,CS,18
+Rida Fatima,rida.fatima@bulc.edu.pk,H-048,CS,18
+Rizwan Kahlid,rizwan.kahlid@bulc.edu.pk,H-049,CS,18
+Rizwan Khalid,rizwan.khalid@bulc.edu.pk,H-050,CS,18
+Sadia Akhter,sadia.akhter@bulc.edu.pk,H-051,CS,18
+Samman Javed(Faculty),samman.javedfaculty@bulc.edu.pk,H-052,CS,18
+Sarah Chaudhry,sarah.chaudhry@bulc.edu.pk,H-053,CS,18
+Sauood,sauood@bulc.edu.pk,H-054,CS,18
+Shahid Mehmood,shahid.mehmood@bulc.edu.pk,H-055,CS,18
+Sidra Arshad Khan,sidra.khan@bulc.edu.pk,H-056,CS,18
+Sobia Kanwal,sobia.kanwal@bulc.edu.pk,H-057,CS,18
+Sohaib Saleem,sohaib.saleem@bulc.edu.pk,H-058,CS,18
+Somia Saif,somia.saif@bulc.edu.pk,H-059,CS,18
+Summaira Nosheen,summaira.nosheen@bulc.edu.pk,H-060,CS,18
+Sundas,sundas@bulc.edu.pk,H-061,CS,18
+Sundas Asghar,sundas.asghar@bulc.edu.pk,H-062,CS,18
+Tahir Iqbal,tahir.iqbal@bulc.edu.pk,H-063,CS,18
+Talha,talha@bulc.edu.pk,H-064,CS,18
+Tooba,tooba@bulc.edu.pk,H-065,CS,18
+Umair Shafique,umair.shafique@bulc.edu.pk,H-066,CS,18
+Waqas Jamil (VFM),waqas.vfm@bulc.edu.pk,H-067,CS,18
+Warda Mazhar,warda.mazhar@bulc.edu.pk,H-068,CS,18
+Warda Mazhar (PFM),warda.pfm@bulc.edu.pk,H-069,CS,18
+Yasir Iftihar,yasir.iftihar@bulc.edu.pk,H-070,CS,18
+Yasir Iftikhar,yasir.iftikhar@bulc.edu.pk,H-071,CS,18
+Zafar Ali Khan,zafar.khan@bulc.edu.pk,H-072,CS,18
+Zafar Ali Khan (VFM),zafar.vfm@bulc.edu.pk,H-073,CS,18
+Zahid,zahid@bulc.edu.pk,H-074,CS,18
+Zahid Bashir,zahid.bashir@bulc.edu.pk,H-075,CS,18
+Zoobia Fatima,zoobia.fatima@bulc.edu.pk,H-076,CS,18
+Zunnurain Hussain,zunnurain.hussain@bulc.edu.pk,H-077,CS,18

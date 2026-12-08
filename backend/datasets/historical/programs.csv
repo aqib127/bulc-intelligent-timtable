@@ -1,0 +1,6 @@
+department_code,code,name,degree_level,duration_semesters
+CS,BSCS,BS Computer Science,Undergraduate,8
+CS,BSIT,BS Information Technology,Undergraduate,8
+CS,BSAI,BS Artificial Intelligence,Undergraduate,8
+CS,MSAI,MS Artificial Intelligence,Postgraduate,4
+CS,PHD-CS,PhD Computer Science,PhD,6

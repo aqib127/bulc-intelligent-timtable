@@ -7,36 +7,58 @@ from fastapi import (
     status,
 )
 
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-
 from app.models.resources import User, UserRole
-
 from app.schemas.auth import (
-    LoginRequest,
-    TokenResponse,
-    RefreshRequest,
-    LogoutResponse,
+    LoginRequest, TokenResponse, RefreshRequest, LogoutResponse,
 )
-
 from app.schemas.user import UserResponse
-
 from app.services.auth_service import (
-    verify_password,
-    create_access_token,
-    create_refresh_token,
-    decode_token,
+    verify_password, hash_password,
+    create_access_token, create_refresh_token, decode_token,
 )
-
 from app.api.dependencies.auth import get_current_user
 
 
-router = APIRouter(
-    prefix="/auth",
-    tags=["Authentication"],
-)
+router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    full_name: str = Field(min_length=2, max_length=150)
+    password: str = Field(min_length=8, max_length=128)
+    role: str = Field(pattern="^(TEACHER|STUDENT|ADMIN)$")
+
+
+@router.post("/register", response_model=UserResponse, status_code=201)
+async def register(
+    payload: RegisterRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Create a new user (used by the admin UI when adding a teacher)."""
+    email = payload.email.strip().lower()
+
+    exists = (await db.execute(
+        select(User).where(User.email == email)
+    )).scalar_one_or_none()
+    if exists:
+        raise HTTPException(409, "A user with this email already exists.")
+
+    user = User(
+        email=email,
+        full_name=payload.full_name.strip(),
+        hashed_password=hash_password(payload.password),
+        role=UserRole(payload.role),
+        is_active=True,
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return user
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -44,47 +66,36 @@ async def login(
     request: LoginRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Authenticate students, teachers and administrators."""
-
     role = UserRole(request.role)
+    identifier = request.identifier.strip()
+    password = request.password.strip()
 
     if role == UserRole.STUDENT:
         query = select(User).where(
-            User.enrollment_number == request.identifier,
+            User.enrollment_number.in_(
+                [identifier, identifier.upper(), identifier.lower()]
+            ),
             User.role == UserRole.STUDENT,
         )
     else:
         query = select(User).where(
-            User.email == request.identifier,
+            User.email == identifier.lower(),
             User.role == role,
         )
 
-    result = await db.execute(query)
-    user = result.scalar_one_or_none()
+    user = (await db.execute(query)).scalar_one_or_none()
 
-    invalid_login = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Invalid login credentials.",
-    )
-
+    invalid = HTTPException(401, "Invalid login credentials.")
     if user is None:
-        raise invalid_login
-
+        raise invalid
     if not user.is_active:
-        raise invalid_login
-
-    if not verify_password(request.password, user.hashed_password):
-        raise invalid_login
+        raise invalid
+    if not verify_password(password, user.hashed_password):
+        raise invalid
 
     return TokenResponse(
-        access_token=create_access_token(
-            user_id=user.id,
-            role=user.role.value,
-        ),
-        refresh_token=create_refresh_token(
-            user_id=user.id,
-            role=user.role.value,
-        ),
+        access_token=create_access_token(user.id, user.role.value),
+        refresh_token=create_refresh_token(user.id, user.role.value),
         expires_in=1800,
     )
 
@@ -94,43 +105,20 @@ async def refresh_access_token(
     request: RefreshRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    """Generate new tokens using a valid refresh token."""
-
     payload = decode_token(request.refresh_token)
-
     if payload.get("type") != "refresh":
-        raise HTTPException(
-            status_code=401,
-            detail="A refresh token is required.",
-        )
-
+        raise HTTPException(401, "A refresh token is required.")
     try:
         user_id = int(payload["sub"])
     except (KeyError, TypeError, ValueError):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid refresh token.",
-        )
-
+        raise HTTPException(401, "Invalid refresh token.")
     user = await db.get(User, user_id)
-
-    if (
-        user is None
-        or not user.is_active
-        or payload.get("role") != user.role.value
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Account is unavailable.",
-        )
-
+    if (user is None or not user.is_active
+            or payload.get("role") != user.role.value):
+        raise HTTPException(401, "Account is unavailable.")
     return TokenResponse(
-        access_token=create_access_token(
-            user.id, user.role.value,
-        ),
-        refresh_token=create_refresh_token(
-            user.id, user.role.value,
-        ),
+        access_token=create_access_token(user.id, user.role.value),
+        refresh_token=create_refresh_token(user.id, user.role.value),
         expires_in=1800,
     )
 
@@ -139,8 +127,6 @@ async def refresh_access_token(
 async def get_my_profile(
     current_user: Annotated[User, Depends(get_current_user)],
 ):
-    """Return the currently authenticated user's profile."""
-
     return current_user
 
 
@@ -148,8 +134,6 @@ async def get_my_profile(
 async def logout(
     current_user: Annotated[User, Depends(get_current_user)],
 ):
-    """Client-side logout. Frontend discards tokens."""
-
     return LogoutResponse(
         message="Logout successful. Please discard your tokens."
     )

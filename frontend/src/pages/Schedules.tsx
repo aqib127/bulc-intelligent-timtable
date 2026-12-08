@@ -1,15 +1,16 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, Calendar, Loader2, Plus, Sparkles, Users,
+  ArrowLeft, Calendar, Download, Loader2, Plus, Sparkles, Users, Wrench,
 } from "lucide-react";
 import { api, apiErrorMessage } from "../lib/api";
 import type {
-  AcademicTerm, GenerateResponse, GridEntry, TimetableGrid,
-  TimetableSummary,
+  AcademicTerm, GenerateResponse, GridEntry, RescheduleResponse, Room,
+  TimetableGrid, TimetableSummary, Teacher,
 } from "../types/api";
 
 const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"];
+const MAX_SLOT = 6;
 
 interface DisplayBlock {
   offering_id: number;
@@ -24,7 +25,6 @@ interface DisplayBlock {
   session_type: string;
 }
 
-// Merge consecutive slots of the same offering into one block for display
 function mergeBlocks(entries: GridEntry[], filter: string): DisplayBlock[] {
   const filtered = entries.filter((e) =>
     filter.startsWith("S:") ? e.section_name === filter.slice(2)
@@ -55,11 +55,39 @@ function mergeBlocks(entries: GridEntry[], filter: string): DisplayBlock[] {
   return out;
 }
 
+function downloadGridCSV(grid: TimetableGrid, filter: string) {
+  const header = "day,slot_number,start_time,end_time,course_code,course_title,section,teacher,room,session_type\n";
+  const rows = grid.entries
+    .filter((e) =>
+      filter.startsWith("S:") ? e.section_name === filter.slice(2)
+                              : e.teacher_name === filter.slice(2)
+    )
+    .map((e) => [
+      e.day,
+      e.slot_number,
+      e.start_time,
+      e.end_time,
+      e.course_code,
+      `"${e.course_title.replace(/"/g, '""')}"`,
+      e.section_name,
+      `"${e.teacher_name.replace(/"/g, '""')}"`,
+      e.room_code,
+      e.session_type,
+    ].join(","))
+    .join("\n");
+  const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `timetable_${grid.timetable_id}_${filter.replace(":", "")}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function Schedules() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   if (id) return <ScheduleGrid timetableId={Number(id)} />;
-
   return <ScheduleList navigate={navigate} />;
 }
 
@@ -89,9 +117,7 @@ function ScheduleList({ navigate }: { navigate: ReturnType<typeof useNavigate> }
       <header className="page-header">
         <div>
           <h1>Schedules</h1>
-          <p className="muted">
-            Generated timetables for the campus. Each run is versioned.
-          </p>
+          <p className="muted">Generated timetables for the campus. Each run is versioned.</p>
         </div>
         <button className="btn-primary" onClick={() => setShowModal(true)}>
           <Plus size={16} /> Generate timetable
@@ -103,28 +129,20 @@ function ScheduleList({ navigate }: { navigate: ReturnType<typeof useNavigate> }
       <section className="card">
         {rows.length === 0 ? (
           <p className="empty">
-            No timetables yet. Click <strong>Generate timetable</strong> to run
-            the scheduling engine.
+            No timetables yet. Click <strong>Generate timetable</strong> to run the scheduling engine.
           </p>
         ) : (
           <table className="table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Algorithm</th>
-                <th>Version</th>
-                <th>Violations</th>
-                <th>Soft penalty</th>
-                <th>Created</th>
-                <th></th>
+                <th>Name</th><th>Algorithm</th><th>Version</th>
+                <th>Violations</th><th>Soft penalty</th><th>Created</th><th></th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td>
-                    <Link className="link" to={`/schedules/${r.id}`}>{r.name}</Link>
-                  </td>
+                  <td><Link className="link" to={`/schedules/${r.id}`}>{r.name}</Link></td>
                   <td>{r.algorithm_name ?? "—"}</td>
                   <td>v{r.version}</td>
                   <td>
@@ -133,14 +151,8 @@ function ScheduleList({ navigate }: { navigate: ReturnType<typeof useNavigate> }
                     </span>
                   </td>
                   <td>{Math.round(r.soft_penalty)}</td>
-                  <td className="muted">
-                    {new Date(r.created_at).toLocaleString()}
-                  </td>
-                  <td>
-                    <Link className="btn-ghost" to={`/schedules/${r.id}`}>
-                      Open →
-                    </Link>
-                  </td>
+                  <td className="muted">{new Date(r.created_at).toLocaleString()}</td>
+                  <td><Link className="btn-ghost" to={`/schedules/${r.id}`}>Open →</Link></td>
                 </tr>
               ))}
             </tbody>
@@ -231,18 +243,12 @@ function GenerateModal({
           <form onSubmit={submit}>
             <label>
               <span>Academic term</span>
-              <select
-                value={termId}
-                onChange={(e) => setTermId(Number(e.target.value))}
-              >
+              <select value={termId} onChange={(e) => setTermId(Number(e.target.value))}>
                 {terms.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} — {t.academic_year}
-                  </option>
+                  <option key={t.id} value={t.id}>{t.name} — {t.academic_year}</option>
                 ))}
               </select>
             </label>
-
             <label>
               <span>Algorithm</span>
               <div className="segmented">
@@ -250,28 +256,142 @@ function GenerateModal({
                 <button type="button" className={algorithm === "GA" ? "active" : ""} onClick={() => setAlgorithm("GA")}>Genetic Algorithm</button>
               </div>
             </label>
-
             {algorithm === "SA" ? (
               <label>
                 <span>Iterations</span>
                 <input type="number" min={100} max={20000} step={100}
-                  value={iterations}
-                  onChange={(e) => setIterations(Number(e.target.value))} />
+                  value={iterations} onChange={(e) => setIterations(Number(e.target.value))} />
               </label>
             ) : (
               <label>
                 <span>Generations</span>
                 <input type="number" min={5} max={200}
-                  value={generations}
-                  onChange={(e) => setGenerations(Number(e.target.value))} />
+                  value={generations} onChange={(e) => setGenerations(Number(e.target.value))} />
               </label>
             )}
-
             {error && <div className="alert error">{error}</div>}
-
             <div className="modal-actions">
               <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
               <button type="submit" className="btn-primary">Run {algorithm}</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RescheduleModal({
+  timetableId, onClose, onDone,
+}: {
+  timetableId: number;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [mode, setMode] = useState<"room" | "teacher">("room");
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [roomId, setRoomId] = useState<number | null>(null);
+  const [teacherId, setTeacherId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<RescheduleResponse | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [r, t] = await Promise.all([
+          api.get<Room[]>("/rooms"),
+          api.get<Teacher[]>("/teachers"),
+        ]);
+        setRooms(r.data);
+        setTeachers(t.data);
+        if (r.data.length) setRoomId(r.data[0].id);
+        if (t.data.length) setTeacherId(t.data[0].id);
+      } catch (err) {
+        setError(apiErrorMessage(err));
+      }
+    })();
+  }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const body = mode === "room"
+        ? { room_closed: roomId ? [roomId] : [] }
+        : { teacher_unavailable: teacherId ? [[teacherId, 1]] : [] };
+      const r = await api.post<RescheduleResponse>(
+        `/scheduling/reschedule/${timetableId}`, body,
+      );
+      setResult(r.data);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={() => !busy && onClose()}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h2><Wrench size={20} /> Reschedule — inject a disruption</h2>
+        <p className="muted">
+          Freeze-and-repair: only affected sessions are moved. The rest are preserved.
+        </p>
+
+        {result ? (
+          <div className="result-panel">
+            <div className="stat-row">
+              <div><span className="muted">Affected</span><strong>{result.removed}</strong></div>
+              <div><span className="muted">Repaired</span><strong>{result.repaired}</strong></div>
+              <div><span className="muted">Failed</span><strong>{result.failed}</strong></div>
+              <div><span className="muted">Δ penalty</span><strong>
+                {result.penalty_after - result.penalty_before >= 0 ? "+" : ""}
+                {(result.penalty_after - result.penalty_before).toFixed(0)}
+              </strong></div>
+              <div><span className="muted">Runtime</span><strong>{(result.runtime_s * 1000).toFixed(1)} ms</strong></div>
+            </div>
+            <button className="btn-primary" onClick={onDone}>Refresh grid →</button>
+          </div>
+        ) : busy ? (
+          <div className="loading-block">
+            <Loader2 className="spin" size={28} />
+            <p>Repairing affected sessions…</p>
+          </div>
+        ) : (
+          <form onSubmit={submit}>
+            <label>
+              <span>Disruption type</span>
+              <div className="segmented">
+                <button type="button" className={mode === "room" ? "active" : ""} onClick={() => setMode("room")}>Room closed</button>
+                <button type="button" className={mode === "teacher" ? "active" : ""} onClick={() => setMode("teacher")}>Teacher unavailable</button>
+              </div>
+            </label>
+            {mode === "room" ? (
+              <label>
+                <span>Room to close</span>
+                <select value={roomId ?? ""} onChange={(e) => setRoomId(Number(e.target.value))}>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id}>{r.room_code} ({r.room_type})</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label>
+                <span>Teacher unavailable (Monday slot 1)</span>
+                <select value={teacherId ?? ""} onChange={(e) => setTeacherId(Number(e.target.value))}>
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>{t.employee_code}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {error && <div className="alert error">{error}</div>}
+            <div className="modal-actions">
+              <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+              <button type="submit" className="btn-primary">Run repair</button>
             </div>
           </form>
         )}
@@ -284,44 +404,40 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
   const [grid, setGrid] = useState<TimetableGrid | null>(null);
   const [filter, setFilter] = useState<string>("");
   const [error, setError] = useState("");
+  const [showReschedule, setShowReschedule] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const r = await api.get<TimetableGrid>(`/scheduling/timetables/${timetableId}`);
-        setGrid(r.data);
-        const firstSection = r.data.entries[0]?.section_name;
-        if (firstSection) setFilter(`S:${firstSection}`);
-      } catch (err) {
-        setError(apiErrorMessage(err));
+  const reload = async () => {
+    try {
+      const r = await api.get<TimetableGrid>(`/scheduling/timetables/${timetableId}`);
+      setGrid(r.data);
+      if (!filter && r.data.entries[0]?.section_name) {
+        setFilter(`S:${r.data.entries[0].section_name}`);
       }
-    })();
-  }, [timetableId]);
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    }
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { reload(); }, [timetableId]);
 
   const sections = useMemo(
     () => Array.from(new Set(grid?.entries.map((e) => e.section_name) ?? [])).sort(),
-    [grid]
+    [grid],
   );
   const teachers = useMemo(
     () => Array.from(new Set(grid?.entries.map((e) => e.teacher_name) ?? [])).sort(),
-    [grid]
+    [grid],
   );
-
   const blocks = useMemo(
     () => (grid ? mergeBlocks(grid.entries, filter) : []),
-    [grid, filter]
+    [grid, filter],
   );
-
-  // Max slot number per day (assume 6)
-  const maxSlot = 6;
 
   const cellAt = (day: string, slot: number) =>
     blocks.find((b) => b.day === day && b.slot_number === slot);
-
   const isCovered = (day: string, slot: number) =>
-    blocks.some(
-      (b) => b.day === day && slot > b.slot_number && slot < b.slot_number + b.rowSpan
-    );
+    blocks.some((b) => b.day === day && slot > b.slot_number && slot < b.slot_number + b.rowSpan);
 
   return (
     <div className="page">
@@ -339,20 +455,32 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
             </p>
           )}
         </div>
-        <div className="filter-box">
-          <Calendar size={16} />
-          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <optgroup label="Sections">
-              {sections.map((s) => (
-                <option key={`S:${s}`} value={`S:${s}`}>Section {s}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Teachers">
-              {teachers.map((t) => (
-                <option key={`T:${t}`} value={`T:${t}`}>{t}</option>
-              ))}
-            </optgroup>
-          </select>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+          <div className="filter-box">
+            <Calendar size={16} />
+            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <optgroup label="Sections">
+                {sections.map((s) => (
+                  <option key={`S:${s}`} value={`S:${s}`}>Section {s}</option>
+                ))}
+              </optgroup>
+              <optgroup label="Teachers">
+                {teachers.map((t) => (
+                  <option key={`T:${t}`} value={`T:${t}`}>{t}</option>
+                ))}
+              </optgroup>
+            </select>
+          </div>
+          <button
+            className="btn-ghost"
+            disabled={!grid}
+            onClick={() => grid && downloadGridCSV(grid, filter)}
+          >
+            <Download size={16} /> Export CSV
+          </button>
+          <button className="btn-primary" onClick={() => setShowReschedule(true)}>
+            <Wrench size={16} /> Reschedule
+          </button>
         </div>
       </header>
 
@@ -367,22 +495,18 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
               <tr>
                 <th></th>
                 {DAYS.map((d) => (
-                  <th key={d} className="day-header">
-                    {d.charAt(0) + d.slice(1).toLowerCase()}
-                  </th>
+                  <th key={d} className="day-header">{d.charAt(0) + d.slice(1).toLowerCase()}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: maxSlot }, (_, i) => i + 1).map((slot) => (
+              {Array.from({ length: MAX_SLOT }, (_, i) => i + 1).map((slot) => (
                 <tr key={slot}>
                   <th className="slot-header">Slot {slot}</th>
                   {DAYS.map((day) => {
                     if (isCovered(day, slot)) return null;
                     const block = cellAt(day, slot);
-                    if (!block) {
-                      return <td key={day} className="empty-cell">—</td>;
-                    }
+                    if (!block) return <td key={day} className="empty-cell">—</td>;
                     return (
                       <td
                         key={day}
@@ -408,6 +532,17 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
             </tbody>
           </table>
         </section>
+      )}
+
+      {showReschedule && (
+        <RescheduleModal
+          timetableId={timetableId}
+          onClose={() => setShowReschedule(false)}
+          onDone={() => {
+            setShowReschedule(false);
+            reload();
+          }}
+        />
       )}
     </div>
   );
