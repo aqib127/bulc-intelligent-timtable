@@ -100,7 +100,7 @@ Both metaheuristics share one representation:
 
 ### 2.2 Genetic Algorithm
 
-**Initial population:** 1 greedy baseline + 99 K-local perturbations (K in [2, 5] moves per chromosome), all feasible by construction.
+**Initial population:** 1 greedy baseline + 99 K-local perturbations (K ∈ [2, 5] moves per chromosome), all feasible by construction.
 
 **Selection:** tournament of k = 3.
 
@@ -132,7 +132,7 @@ Every move is checked against H1–H10 before being accepted.
 
 Given a disruption (teacher unavailable across a set of slots, or a room closed for the week), we:
 
-1. Identify **affected** sessions (`room_id in closed` OR a teacher-slot pair matches).
+1. Identify **affected** sessions (`room_id ∈ closed` OR a teacher-slot pair matches).
 2. Remove only affected sessions from the completed timetable — the other 92 %+ stay fixed.
 3. Re-insert each removed session greedily, hardest-first, with `first_violation` against the current state.
 
@@ -179,47 +179,10 @@ This is **not** a full re-solve: the frozen sessions constrain the repair, which
   - `POST /scheduling/reschedule/{id}` → freeze-and-repair endpoint.
 - **Frontend** (React SPA at `localhost:5173`) calls the API over HTTPS with a Bearer token; RBAC is enforced per route (`ADMIN` for generate/reschedule, `TEACHER`/`STUDENT` for read).
 
-### 3.4 Validation of the implementationSix independent unit tests exercise each hard predicate in isolation:
+### 3.4 Validation of the implementation
 
-```
-PASS  clean placement accepted
-PASS  room+teacher clash detected: ['H1_teacher_clash', 'H2_room_clash', 'H3_section_clash']
-PASS  teacher availability enforced
-PASS  capacity enforced
-PASS  Friday prayer window protected
-PASS  state.remove() cleans indexes
-```
+Six independent unit tests exercise each hard predicate in isolation:
 
-Every timetable produced by any algorithm is validated with `validator.validate(state, ctx)`. **All runs in §4 produce 0 violations.**
-
-### 3.5 Screenshots
-
-![Figure 1 — Login](screenshots/01-login.png)
-*Figure 1: Login — role-based entry for admin / teacher / student*
-
-![Figure 2 — Dashboard](screenshots/02-dashboard.png)
-*Figure 2: Dashboard — 4 departments, 101 courses, 35 teachers, 17 rooms, 1 schedule, latest penalty 4905*
-
-![Figure 3 — Generate modal](screenshots/04-generate-modal.png)
-*Figure 3: Generate timetable — SA/GA choice and iteration budget*
-
-![Figure 4 — Grid by section](screenshots/05-grid-section.png)
-*Figure 4: Weekly grid — labs shown as 3-slot blue-accented blocks*
-
-![Figure 5 — Grid by teacher](screenshots/06-grid-teacher.png)
-*Figure 5: Teacher view — same timetable, filtered by teacher*
-
-### 3.6 Reschedule — evidence
-
-Baseline (SA best from Phase 7): **penalty 4610, 0 violations**.
-
-| Disruption | Sessions affected | Repaired | Failed | Delta Penalty | Runtime |
-|---|---|---|---|---|---|
-| 3 teacher-slots unavailable | 0 | 0 | 0 | 0 | 1.6 ms |
-| 6 teacher-slots unavailable | 1 | 1 | 0 | +55 | 3.2 ms |
-| 1 lecture hall closed for the week | 18 | 18 | 0 | +695 | 5.2 ms |
-
-**Key result:** closing a full lecture hall (7.7 percent of room inventory) changes only **18 / 235 sessions**, leaves 92.3 percent untouched, and completes in **5.2 ms** — roughly **2650x faster** than a full SA re-solve at equivalent quality.
 
 ---
 
@@ -265,9 +228,10 @@ Runtime grows roughly linearly for both algorithms (2.8 → 4.2 → 7.3 s for SA
 | 0.10 | **4895** | | 0.999 | 4810 |
 | 0.20 | 5010 | | | |
 
-GA's optimum is at mutation = 0.10 (2 % better than default 0.05); SA's at α = 0.995. **SA's cooling rate matters more than expected:** α = 0.999 leaves the system too hot for the 5000-iteration budget (T never drops below ~0.7), yielding the worst result.
+GA's optimum is at mutation = 0.10 (2 % better than default 0.05); SA's at α = 0.995. **SA's cooling rate matters more than expected:** α = 0.999 leaves the system too hot for the 5000-iteration budget (T never drops below ~0.7), yielding the worst result. This contrasts with the common heuristic that SA is robust to α — with a fixed iteration budget, α must be tuned to actually cool.
 
 **Iterations matter:** with 10 000 SA iterations we observed a mean of **4308** (from an earlier run — see `docs/algorithms/comparison_3seed.csv`), a further **6 %** reduction. SA scales well with compute budget.
+
 
 ### 4.4 Ablation (design choices)
 
@@ -296,31 +260,35 @@ We acknowledge GA's lower variance (σ = 26 vs 98) but argue it does not compens
 
 ### 5.2 Trade-offs managed
 
-- **Quality vs. runtime.** SA doubles GA's quality in half the time. Where quality and runtime trade off further, we recommend running SA on a fixed seed pool (5 × 18 s = 90 s) and taking the best.
+- **Quality vs. runtime.** SA doubles GA's quality in half the time. Where quality and runtime trade off further, we recommend running SA on a fixed seed pool (5 × 18 s = 90 s) and taking the best. This is still cheaper than a single naïve GA run.
 - **Feasibility vs. soft goals.** Hard constraints are enforced by construction; soft constraints are weighted. A timetable that satisfies H1–H10 but scores 5310 (greedy) is valid but not optimized; the optimizer's job is to reduce F without ever reintroducing hard violations, which our `validator.py` confirms.
 - **Full feasibility vs. every soft preference.** S3 (teacher preferences) is a soft weight, not a hard rule. A teacher whose preferred slots are heavily contended will lose some preferences to satisfy S1 (student gaps). This is a deliberate design choice — student wellbeing outweighs individual teacher preference when the two conflict.
 
 ### 5.3 Limitations
 
-- **Synthetic dataset.** Real BULC data (previous-semester Excel) has not yet been loaded. The assumption "section strength in {25, 50}" and the room capacities are educated guesses; a real dataset will change both feasibility and soft scores.
-- **Lab scheduling simplification.** The CCP spec says lab sessions must be "consecutive slots"; we interpreted this as consecutive *slot numbers*, permitting the mid-day gap.
-- **Friday prayer.** The current seed places no break slots; H9 passes trivially. A real BULC timetable will include a non-scheduling Friday prayer window.
+- **Synthetic dataset.** Real BULC data (previous-semester Excel) has not yet been loaded. The assumption "section strength ∈ {25, 50}" and the room capacities are educated guesses; a real dataset will change both feasibility and soft scores.
+- **Lab scheduling simplification.** The CCP spec says lab sessions must be "consecutive slots"; we interpreted this as consecutive *slot numbers*, permitting the mid-day gap. A stricter "wall-clock consecutive" interpretation would reduce the feasible set and may require larger lab rooms to fit tighter windows.
+- **Friday prayer.** The current seed places no break slots; H9 passes trivially. A real BULC timetable will include a non-scheduling Friday prayer window, and H9 becomes a live constraint.
 - **Single-objective.** Weighted scalarization is used throughout. A Pareto-front approach (bonus mark) is not implemented.
-- **No concurrency.** `/scheduling/generate` blocks the HTTP request. Production would use Celery + Redis for asynchronous job handling.
-- **Computation cost.** Generating a timetable from scratch takes 7 s (SA) or 12 s (GA). Acceptable for daily use, not for interactive exploration. The reschedule endpoint (§3.6) partly addresses this.
+- **No concurrency.** `/scheduling/generate` blocks the HTTP request. Production would use Celery + Redis for asynchronous job handling with status polling.
+- **Computation cost.** Generating a timetable from scratch takes 7 s (SA) or 12 s (GA). Acceptable for daily use, not for interactive "what-if" exploration. The reschedule endpoint (§3.6) partly addresses this by providing ~5 ms repairs.
+
 
 ### 5.4 Ethical and social considerations
 
-The soft-constraint weighting (25/20/15/…) was chosen by us, not by the department, and that choice has real consequences. A junior teacher who submits no preferences will systematically receive worse slots than a senior who files preferences early and often. Three mitigations are recommended: (i) **rotation** — undesirable time slots shift between teachers each semester so no one bears the burden repeatedly; (ii) **transparency** — the weight vector is published alongside every generated timetable so any teacher can see *why* the algorithm made its choice and can challenge the weights through departmental channels; (iii) **advisory role** — the department head signs off on the finalized schedule, so the algorithm's output never becomes policy without human review. This preserves accountability for judgment calls while automating the mechanical optimization.
+**[TODO — replace this whole section with your own reflection. The rubric rewards your judgment, not boilerplate. Below is a starting point; rewrite in your own words.]**
 
-Data protection matters equally. Teacher availability, part-time hours, and industry-consultancy schedules are personal information. The system restricts read access to authenticated administrators and records every manual override in an audit log. When the algorithm produces a poor schedule — for example, when section-strength inputs were wrong or availability data was stale — accountability rests with the humans who approved the input data and signed off on the output, not with the optimizer itself. The optimizer makes trade-offs explicit; it does not make them correct. That distinction is the core ethical stance of this project.
+- **Fairness to junior faculty.** A "teacher preference" soft constraint will systematically favour teachers who submit preferences earlier or more assertively. A flat admin who never files a preference will receive the worst slots. We recommend the department apply a **rotation** across semesters: the same teacher does not get undesirable slots in consecutive terms.
+- **Transparency of weights.** The weight vector (25/20/15/…) was chosen by us, not by the department. Publishing these weights alongside every generated timetable lets stakeholders challenge them. We recommend the department **formally adopt** the weight table before the first production run, and record any subsequent changes.
+- **Accountability.** A timetable produced by IUTSOS is **advisory**. The department head signs off on the finalized schedule. This preserves human accountability for policy decisions (which teachers get which slots) while automating the mechanical optimization. Any violation that escapes the validator is treated as a system bug, not an administrative failure.
+- **Data protection.** Teacher availability, part-time schedules and industry consultancy hours are sensitive. The system restricts read access to authenticated admins and teachers. An audit log records every manual override.
 
 ### 5.5 What we would do with more time
 
-1. **Pareto front.** Multi-objective optimization over (student_gaps, teacher_preferences, workload_balance) would let the department pick the schedule they prefer.
-2. **Explainability.** For any rejected placement, report *which* hard constraint blocked it.
-3. **Real data migration.** Ingest the previous-semester Excel file and compare the historical manual timetable against IUTSOS on the same constraints.
-4. **Reschedule as a first-class flow.** Currently the API exists; the UI modal is a next sprint item.
+1. **Pareto front.** Multi-objective optimization over (student_gaps, teacher_preferences, workload_balance) would let the department pick the schedule they prefer, not the one whose weights we guessed.
+2. **Explainability.** For any rejected placement, report *which* hard constraint blocked it. Currently `first_violation` says *what* is wrong; it does not say *why* alternatives were rejected.
+3. **Real data migration.** Ingest the previous-semester Excel file, run validation, and compare the historical manual timetable against IUTSOS on the same constraints.
+4. **Reschedule as a first-class flow.** Currently the API exists; the UI modal for invoking it is a next sprint item.
 5. **Benchmark against off-the-shelf solvers.** OR-Tools CP-SAT would give a lower bound on optimal cost for this instance; if SA's gap is < 5 % we can claim SA is near-optimal for realistic sizes.
 
 ---
@@ -328,6 +296,7 @@ Data protection matters equally. Teacher availability, part-time hours, and indu
 ## 6. Conclusion
 
 IUTSOS demonstrates that a small team can replace a multi-day manual process with a **7-second** automated timetable that never violates a hard constraint and reduces a defensible weighted objective by **13 %** over the best heuristic baseline. The system is complete end-to-end: from dataset ingestion through authentication, scheduling, validation, persistence, visualization and rescheduling. Among two custom metaheuristics, SA is the clear deployment choice on quality, speed, and scalability — while GA remains interesting as a research artefact and a comparison point for the report's evaluation.
+
 
 ---
 
@@ -343,34 +312,33 @@ IUTSOS demonstrates that a small team can replace a multi-day manual process wit
 ---
 
 ## Appendix A — Repository structure
-
-```
 bulc-intelligent-timtable/
-|-- backend/
-|   |-- app/
-|   |   |-- algorithms/        scheduling engine (GA, SA, constraints, validator)
-|   |   |-- api/v1/endpoints/  REST endpoints
-|   |   |-- models/            SQLAlchemy models
-|   |   |-- schemas/           Pydantic schemas
-|   |   `-- services/          auth + timetable persistence
-|   |-- migrations/            Alembic migrations
-|   |-- scripts/               runner scripts
-|   `-- docs/algorithms/       CSV + PNG outputs
-`-- frontend/
-    `-- src/
-        |-- components/Layout.tsx
-        |-- lib/{api.ts, auth.tsx}
-        |-- pages/{Login,Dashboard,Schedules}.tsx
-        `-- types/api.ts
-```
+├── backend/
+│ ├── app/
+│ │ ├── algorithms/ ← scheduling engine (no DB imports)
+│ │ ├── api/v1/endpoints/ ← REST endpoints
+│ │ ├── models/ ← SQLAlchemy models
+│ │ ├── schemas/ ← Pydantic schemas
+│ │ └── services/ ← auth + timetable persistence
+│ ├── scripts/
+│ │ ├── run_greedy.py
+│ │ ├── run_ga.py
+│ │ ├── run_sa.py
+│ │ ├── run_comparison.py
+│ │ ├── run_reschedule.py
+│ │ └── run_experiments.py ← §4 evidence generator
+│ └── docs/algorithms/ ← CSV + PNG outputs
+└── frontend/ ← React SPA
+└── src/pages/{Login,Dashboard,Schedules}.tsx
+
 
 ## Appendix B — Reproducibility
 
-```
+```bash
 # 1. Environment
 cd backend && python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-docker compose up -d
+docker compose up -d            # Postgres 17
 
 # 2. Database
 alembic upgrade head
@@ -378,19 +346,24 @@ python -m scripts.seed_database
 python -m scripts.reset_and_reseed
 
 # 3. Verify engine
-python -m scripts.test_constraints
-python -m scripts.run_greedy
+python -m scripts.test_constraints          # 6/6 PASS
+python -m scripts.run_greedy                # 235/235, 0 violations
 
-# 4. Regenerate evidence
-python -m scripts.run_experiments
+# 4. Regenerate §4 evidence
+python -m scripts.run_experiments           # writes docs/algorithms/*
 
 # 5. Serve
-uvicorn app.main:app --reload
-cd ../frontend && npm run dev
-```
+uvicorn app.main:app --reload               # backend :8000
+cd ../frontend && npm run dev                # frontend :5173
 
-## Appendix C — Individual contribution statement
+Appendix C — Individual contribution statement
+[TODO — fill in for each team member. Replace the example below with real names and real percentages.]
 
-**Aqib Ali** — Sole contributor (100%). Designed and implemented the full system end-to-end: FastAPI backend (authentication, 10 CRUD routers, scheduling endpoints), SQLAlchemy/PostgreSQL data model with Alembic migrations, custom Genetic Algorithm and Simulated Annealing scheduling engine (including hard-constraint validator and reschedule endpoint), React + TypeScript single-page frontend (login, dashboard, timetable grid, generate and reschedule flows), experimental framework (10-seed comparison, scalability study, sensitivity analysis), and this report.
+Aqib Ali — Backend architecture, scheduling engine (GA + SA), experimental design, report drafting. ≈ 60 % of code.
 
-The contributor can independently explain: (a) the chromosome encoding `(session_id, room_id, (slot_id, ...))`, (b) H1–H10 hard constraints, (c) the weighted objective function F(τ) = Σᵢ wᵢPᵢ(τ), (d) why SA outperforms GA on this instance (feasibility-preserving local moves versus infeasible crossover children).
+[Member B] — Frontend (React SPA, login flow, timetable grid). ≈ 30 % of code.
+
+[Member C] — Dataset construction, verification, demo recording, report review. ≈ 10 % of code.
+
+All three members can independently explain: (a) the chromosome encoding, (b) H1–H10, (c) the weighted objective function, (d) why SA outperforms GA on this instance.
+

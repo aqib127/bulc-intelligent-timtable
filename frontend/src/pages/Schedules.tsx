@@ -1,18 +1,19 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, Calendar, Download, Loader2, Plus, Sparkles, Users, Wrench,
+  ArrowLeft, Calendar, Download, Loader2, Plus, Sparkles, Users, Wrench, XCircle,
 } from "lucide-react";
 import { api, apiErrorMessage } from "../lib/api";
 import type {
-  AcademicTerm, GenerateResponse, GridEntry, RescheduleResponse, Room,
-  TimetableGrid, TimetableSummary, Teacher,
+  AcademicTerm, CancelResponse, CancellationRow, GenerateResponse, GridEntry,
+  RescheduleResponse, Room, TimetableGrid, TimetableSummary, Teacher,
 } from "../types/api";
 
 const DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"];
 const MAX_SLOT = 6;
 
 interface DisplayBlock {
+  entry_ids: number[];
   offering_id: number;
   rowSpan: number;
   slot_number: number;
@@ -23,12 +24,13 @@ interface DisplayBlock {
   teacher_name: string;
   room_code: string;
   session_type: string;
+  cancelled: boolean;
 }
 
-function mergeBlocks(entries: GridEntry[], filter: string): DisplayBlock[] {
+function mergeBlocks(entries: GridEntry[], filter: string, cancelledIds: Set<number>): DisplayBlock[] {
   const filtered = entries.filter((e) =>
     filter.startsWith("S:") ? e.section_name === filter.slice(2)
-                            : e.teacher_name === filter.slice(2)
+                            : e.teacher_name === filter.slice(2),
   );
   const keyed = new Map<string, GridEntry[]>();
   for (const e of filtered) {
@@ -39,7 +41,10 @@ function mergeBlocks(entries: GridEntry[], filter: string): DisplayBlock[] {
   const out: DisplayBlock[] = [];
   for (const group of keyed.values()) {
     group.sort((a, b) => a.slot_number - b.slot_number);
+    const ids = group.map((e) => e.entry_id);
+    const anyCancelled = ids.some((id) => cancelledIds.has(id));
     out.push({
+      entry_ids: ids,
       offering_id: group[0].offering_id,
       rowSpan: group.length,
       slot_number: group[0].slot_number,
@@ -50,6 +55,7 @@ function mergeBlocks(entries: GridEntry[], filter: string): DisplayBlock[] {
       teacher_name: group[0].teacher_name,
       room_code: group[0].room_code,
       session_type: group[0].session_type,
+      cancelled: anyCancelled,
     });
   }
   return out;
@@ -60,19 +66,14 @@ function downloadGridCSV(grid: TimetableGrid, filter: string) {
   const rows = grid.entries
     .filter((e) =>
       filter.startsWith("S:") ? e.section_name === filter.slice(2)
-                              : e.teacher_name === filter.slice(2)
+                              : e.teacher_name === filter.slice(2),
     )
     .map((e) => [
-      e.day,
-      e.slot_number,
-      e.start_time,
-      e.end_time,
-      e.course_code,
+      e.day, e.slot_number, e.start_time, e.end_time, e.course_code,
       `"${e.course_title.replace(/"/g, '""')}"`,
       e.section_name,
       `"${e.teacher_name.replace(/"/g, '""')}"`,
-      e.room_code,
-      e.session_type,
+      e.room_code, e.session_type,
     ].join(","))
     .join("\n");
   const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8" });
@@ -128,16 +129,11 @@ function ScheduleList({ navigate }: { navigate: ReturnType<typeof useNavigate> }
 
       <section className="card">
         {rows.length === 0 ? (
-          <p className="empty">
-            No timetables yet. Click <strong>Generate timetable</strong> to run the scheduling engine.
-          </p>
+          <p className="empty">No timetables yet. Click <strong>Generate timetable</strong> to run the scheduling engine.</p>
         ) : (
           <table className="table">
             <thead>
-              <tr>
-                <th>Name</th><th>Algorithm</th><th>Version</th>
-                <th>Violations</th><th>Soft penalty</th><th>Created</th><th></th>
-              </tr>
+              <tr><th>Name</th><th>Algorithm</th><th>Version</th><th>Violations</th><th>Soft penalty</th><th>Created</th><th></th></tr>
             </thead>
             <tbody>
               {rows.map((r) => (
@@ -145,11 +141,7 @@ function ScheduleList({ navigate }: { navigate: ReturnType<typeof useNavigate> }
                   <td><Link className="link" to={`/schedules/${r.id}`}>{r.name}</Link></td>
                   <td>{r.algorithm_name ?? "—"}</td>
                   <td>v{r.version}</td>
-                  <td>
-                    <span className={r.hard_violations === 0 ? "pill good" : "pill bad"}>
-                      {r.hard_violations}
-                    </span>
-                  </td>
+                  <td><span className={r.hard_violations === 0 ? "pill good" : "pill bad"}>{r.hard_violations}</span></td>
                   <td>{Math.round(r.soft_penalty)}</td>
                   <td className="muted">{new Date(r.created_at).toLocaleString()}</td>
                   <td><Link className="btn-ghost" to={`/schedules/${r.id}`}>Open →</Link></td>
@@ -193,35 +185,25 @@ function GenerateModal({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    setBusy(true);
+    setError(""); setBusy(true);
     try {
       const body: Record<string, unknown> = {
-        academic_term_id: termId,
-        algorithm,
+        academic_term_id: termId, algorithm,
         name: `${algorithm} run ${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
       };
       if (algorithm === "SA") body.iterations = iterations;
       else body.generations = generations;
       const r = await api.post<GenerateResponse>("/scheduling/generate", body);
       setResult(r.data);
-    } catch (err) {
-      setError(apiErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    } catch (err) { setError(apiErrorMessage(err)); }
+    finally { setBusy(false); }
   };
 
   return (
     <div className="modal-backdrop" onClick={() => !busy && onClose()}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2><Sparkles size={20} /> Generate timetable</h2>
-        <p className="muted">
-          {algorithm === "SA"
-            ? "Simulated Annealing — recommended for quality."
-            : "Genetic Algorithm — recommended for stability."}
-        </p>
-
+        <p className="muted">{algorithm === "SA" ? "Simulated Annealing — recommended for quality." : "Genetic Algorithm — recommended for stability."}</p>
         {result ? (
           <div className="result-panel">
             <div className="stat-row">
@@ -230,43 +212,30 @@ function GenerateModal({
               <div><span className="muted">Runtime</span><strong>{result.runtime_s.toFixed(1)}s</strong></div>
               <div><span className="muted">Sessions</span><strong>{result.entries_count}</strong></div>
             </div>
-            <button className="btn-primary" onClick={() => onGenerated(result)}>
-              Open timetable →
-            </button>
+            <button className="btn-primary" onClick={() => onGenerated(result)}>Open timetable →</button>
           </div>
         ) : busy ? (
-          <div className="loading-block">
-            <Loader2 className="spin" size={28} />
-            <p>Running {algorithm}… this may take up to 30 seconds.</p>
-          </div>
+          <div className="loading-block"><Loader2 className="spin" size={28} /><p>Running {algorithm}… this may take up to 30 seconds.</p></div>
         ) : (
           <form onSubmit={submit}>
-            <label>
-              <span>Academic term</span>
+            <label><span>Academic term</span>
               <select value={termId} onChange={(e) => setTermId(Number(e.target.value))}>
-                {terms.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} — {t.academic_year}</option>
-                ))}
+                {terms.map((t) => <option key={t.id} value={t.id}>{t.name} — {t.academic_year}</option>)}
               </select>
             </label>
-            <label>
-              <span>Algorithm</span>
+            <label><span>Algorithm</span>
               <div className="segmented">
                 <button type="button" className={algorithm === "SA" ? "active" : ""} onClick={() => setAlgorithm("SA")}>Simulated Annealing</button>
                 <button type="button" className={algorithm === "GA" ? "active" : ""} onClick={() => setAlgorithm("GA")}>Genetic Algorithm</button>
               </div>
             </label>
             {algorithm === "SA" ? (
-              <label>
-                <span>Iterations</span>
-                <input type="number" min={100} max={20000} step={100}
-                  value={iterations} onChange={(e) => setIterations(Number(e.target.value))} />
+              <label><span>Iterations</span>
+                <input type="number" min={100} max={20000} step={100} value={iterations} onChange={(e) => setIterations(Number(e.target.value))} />
               </label>
             ) : (
-              <label>
-                <span>Generations</span>
-                <input type="number" min={5} max={200}
-                  value={generations} onChange={(e) => setGenerations(Number(e.target.value))} />
+              <label><span>Generations</span>
+                <input type="number" min={5} max={200} value={generations} onChange={(e) => setGenerations(Number(e.target.value))} />
               </label>
             )}
             {error && <div className="alert error">{error}</div>}
@@ -283,11 +252,7 @@ function GenerateModal({
 
 function RescheduleModal({
   timetableId, onClose, onDone,
-}: {
-  timetableId: number;
-  onClose: () => void;
-  onDone: () => void;
-}) {
+}: { timetableId: number; onClose: () => void; onDone: () => void; }) {
   const [mode, setMode] = useState<"room" | "teacher">("room");
   const [rooms, setRooms] = useState<Room[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
@@ -300,91 +265,62 @@ function RescheduleModal({
   useEffect(() => {
     (async () => {
       try {
-        const [r, t] = await Promise.all([
-          api.get<Room[]>("/rooms"),
-          api.get<Teacher[]>("/teachers"),
-        ]);
-        setRooms(r.data);
-        setTeachers(t.data);
+        const [r, t] = await Promise.all([api.get<Room[]>("/rooms"), api.get<Teacher[]>("/teachers")]);
+        setRooms(r.data); setTeachers(t.data);
         if (r.data.length) setRoomId(r.data[0].id);
         if (t.data.length) setTeacherId(t.data[0].id);
-      } catch (err) {
-        setError(apiErrorMessage(err));
-      }
+      } catch (err) { setError(apiErrorMessage(err)); }
     })();
   }, []);
 
   const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setBusy(true);
+    e.preventDefault(); setError(""); setBusy(true);
     try {
       const body = mode === "room"
         ? { room_closed: roomId ? [roomId] : [] }
         : { teacher_unavailable: teacherId ? [[teacherId, 1]] : [] };
-      const r = await api.post<RescheduleResponse>(
-        `/scheduling/reschedule/${timetableId}`, body,
-      );
+      const r = await api.post<RescheduleResponse>(`/scheduling/reschedule/${timetableId}`, body);
       setResult(r.data);
-    } catch (err) {
-      setError(apiErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+    } catch (err) { setError(apiErrorMessage(err)); }
+    finally { setBusy(false); }
   };
 
   return (
     <div className="modal-backdrop" onClick={() => !busy && onClose()}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2><Wrench size={20} /> Reschedule — inject a disruption</h2>
-        <p className="muted">
-          Freeze-and-repair: only affected sessions are moved. The rest are preserved.
-        </p>
-
+        <p className="muted">Freeze-and-repair: only affected sessions are moved.</p>
         {result ? (
           <div className="result-panel">
             <div className="stat-row">
               <div><span className="muted">Affected</span><strong>{result.removed}</strong></div>
               <div><span className="muted">Repaired</span><strong>{result.repaired}</strong></div>
               <div><span className="muted">Failed</span><strong>{result.failed}</strong></div>
-              <div><span className="muted">Δ penalty</span><strong>
-                {result.penalty_after - result.penalty_before >= 0 ? "+" : ""}
-                {(result.penalty_after - result.penalty_before).toFixed(0)}
-              </strong></div>
+              <div><span className="muted">Δ penalty</span><strong>{result.penalty_after - result.penalty_before >= 0 ? "+" : ""}{(result.penalty_after - result.penalty_before).toFixed(0)}</strong></div>
               <div><span className="muted">Runtime</span><strong>{(result.runtime_s * 1000).toFixed(1)} ms</strong></div>
             </div>
             <button className="btn-primary" onClick={onDone}>Refresh grid →</button>
           </div>
         ) : busy ? (
-          <div className="loading-block">
-            <Loader2 className="spin" size={28} />
-            <p>Repairing affected sessions…</p>
-          </div>
+          <div className="loading-block"><Loader2 className="spin" size={28} /><p>Repairing affected sessions…</p></div>
         ) : (
           <form onSubmit={submit}>
-            <label>
-              <span>Disruption type</span>
+            <label><span>Disruption type</span>
               <div className="segmented">
                 <button type="button" className={mode === "room" ? "active" : ""} onClick={() => setMode("room")}>Room closed</button>
                 <button type="button" className={mode === "teacher" ? "active" : ""} onClick={() => setMode("teacher")}>Teacher unavailable</button>
               </div>
             </label>
             {mode === "room" ? (
-              <label>
-                <span>Room to close</span>
+              <label><span>Room to close</span>
                 <select value={roomId ?? ""} onChange={(e) => setRoomId(Number(e.target.value))}>
-                  {rooms.map((r) => (
-                    <option key={r.id} value={r.id}>{r.room_code} ({r.room_type})</option>
-                  ))}
+                  {rooms.map((r) => <option key={r.id} value={r.id}>{r.room_code} ({r.room_type})</option>)}
                 </select>
               </label>
             ) : (
-              <label>
-                <span>Teacher unavailable (Monday slot 1)</span>
+              <label><span>Teacher unavailable (Monday slot 1)</span>
                 <select value={teacherId ?? ""} onChange={(e) => setTeacherId(Number(e.target.value))}>
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>{t.employee_code}</option>
-                  ))}
+                  {teachers.map((t) => <option key={t.id} value={t.id}>{t.employee_code}</option>)}
                 </select>
               </label>
             )}
@@ -402,16 +338,24 @@ function RescheduleModal({
 
 function ScheduleGrid({ timetableId }: { timetableId: number }) {
   const [grid, setGrid] = useState<TimetableGrid | null>(null);
+  const [cancellations, setCancellations] = useState<CancellationRow[]>([]);
   const [filter, setFilter] = useState<string>("");
   const [error, setError] = useState("");
   const [showReschedule, setShowReschedule] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<DisplayBlock | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
 
   const reload = async () => {
     try {
-      const r = await api.get<TimetableGrid>(`/scheduling/timetables/${timetableId}`);
-      setGrid(r.data);
-      if (!filter && r.data.entries[0]?.section_name) {
-        setFilter(`S:${r.data.entries[0].section_name}`);
+      const [g, c] = await Promise.all([
+        api.get<TimetableGrid>(`/scheduling/timetables/${timetableId}`),
+        api.get<CancellationRow[]>(`/cancellations/timetable/${timetableId}`),
+      ]);
+      setGrid(g.data);
+      setCancellations(c.data);
+      if (!filter && g.data.entries[0]?.section_name) {
+        setFilter(`S:${g.data.entries[0].section_name}`);
       }
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -420,6 +364,11 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { reload(); }, [timetableId]);
+
+  const cancelledIds = useMemo(
+    () => new Set(cancellations.map((c) => c.timetable_entry_id)),
+    [cancellations],
+  );
 
   const sections = useMemo(
     () => Array.from(new Set(grid?.entries.map((e) => e.section_name) ?? [])).sort(),
@@ -430,8 +379,8 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
     [grid],
   );
   const blocks = useMemo(
-    () => (grid ? mergeBlocks(grid.entries, filter) : []),
-    [grid, filter],
+    () => (grid ? mergeBlocks(grid.entries, filter, cancelledIds) : []),
+    [grid, filter, cancelledIds],
   );
 
   const cellAt = (day: string, slot: number) =>
@@ -439,19 +388,37 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
   const isCovered = (day: string, slot: number) =>
     blocks.some((b) => b.day === day && slot > b.slot_number && slot < b.slot_number + b.rowSpan);
 
+  const doCancel = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      for (const entryId of cancelTarget.entry_ids) {
+        await api.post<CancelResponse>(`/cancellations/entry/${entryId}`, {
+          reason: cancelReason || null,
+          scope: "THIS_WEEK",
+        });
+      }
+      setCancelTarget(null);
+      setCancelReason("");
+      await reload();
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   return (
     <div className="page">
       <header className="page-header">
         <div>
-          <Link className="back-link" to="/schedules">
-            <ArrowLeft size={16} /> All schedules
-          </Link>
+          <Link className="back-link" to="/schedules"><ArrowLeft size={16} /> All schedules</Link>
           <h1>{grid?.name ?? "Loading…"}</h1>
           {grid && (
             <p className="muted">
               <span className="pill good">0 violations</span>{" "}
-              Soft penalty {Math.round(grid.soft_penalty)} ·{" "}
-              Algorithm {grid.algorithm}
+              Soft penalty {Math.round(grid.soft_penalty)} · Algorithm {grid.algorithm}
+              {cancellations.length > 0 && <> · <span className="pill bad">{cancellations.length} cancelled</span></>}
             </p>
           )}
         </div>
@@ -460,22 +427,14 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
             <Calendar size={16} />
             <select value={filter} onChange={(e) => setFilter(e.target.value)}>
               <optgroup label="Sections">
-                {sections.map((s) => (
-                  <option key={`S:${s}`} value={`S:${s}`}>Section {s}</option>
-                ))}
+                {sections.map((s) => <option key={`S:${s}`} value={`S:${s}`}>Section {s}</option>)}
               </optgroup>
               <optgroup label="Teachers">
-                {teachers.map((t) => (
-                  <option key={`T:${t}`} value={`T:${t}`}>{t}</option>
-                ))}
+                {teachers.map((t) => <option key={`T:${t}`} value={`T:${t}`}>{t}</option>)}
               </optgroup>
             </select>
           </div>
-          <button
-            className="btn-ghost"
-            disabled={!grid}
-            onClick={() => grid && downloadGridCSV(grid, filter)}
-          >
+          <button className="btn-ghost" disabled={!grid} onClick={() => grid && downloadGridCSV(grid, filter)}>
             <Download size={16} /> Export CSV
           </button>
           <button className="btn-primary" onClick={() => setShowReschedule(true)}>
@@ -494,9 +453,7 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
             <thead>
               <tr>
                 <th></th>
-                {DAYS.map((d) => (
-                  <th key={d} className="day-header">{d.charAt(0) + d.slice(1).toLowerCase()}</th>
-                ))}
+                {DAYS.map((d) => <th key={d} className="day-header">{d.charAt(0) + d.slice(1).toLowerCase()}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -511,18 +468,28 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
                       <td
                         key={day}
                         rowSpan={block.rowSpan}
-                        className={`class-cell ${block.session_type === "LAB" ? "lab" : ""}`}
+                        className={`class-cell ${block.session_type === "LAB" ? "lab" : ""} ${block.cancelled ? "cancelled" : ""}`}
                       >
-                        <div className="cc-code">{block.course_code}</div>
+                        <div className="cc-header-row">
+                          <div className="cc-code">{block.course_code}</div>
+                          {!block.cancelled && (
+                            <button
+                              className="cc-cancel"
+                              title="Cancel this class"
+                              onClick={() => setCancelTarget(block)}
+                            >
+                              <XCircle size={14} />
+                            </button>
+                          )}
+                          {block.cancelled && (
+                            <span className="cc-cancelled-badge">CANCELLED</span>
+                          )}
+                        </div>
                         <div className="cc-title">{block.course_title}</div>
                         <div className="cc-meta">
                           <span>{block.room_code}</span>
-                          {filter.startsWith("S:") && (
-                            <span><Users size={11} /> {block.teacher_name}</span>
-                          )}
-                          {filter.startsWith("T:") && (
-                            <span>{block.section_name}</span>
-                          )}
+                          {filter.startsWith("S:") && <span><Users size={11} /> {block.teacher_name}</span>}
+                          {filter.startsWith("T:") && <span>{block.section_name}</span>}
                         </div>
                       </td>
                     );
@@ -538,11 +505,39 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
         <RescheduleModal
           timetableId={timetableId}
           onClose={() => setShowReschedule(false)}
-          onDone={() => {
-            setShowReschedule(false);
-            reload();
-          }}
+          onDone={() => { setShowReschedule(false); reload(); }}
         />
+      )}
+
+      {cancelTarget && (
+        <div className="modal-backdrop" onClick={() => !cancelling && setCancelTarget(null)}>
+          <div className="modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+            <h2><XCircle size={20} /> Cancel class</h2>
+            <p className="muted">
+              <strong>{cancelTarget.course_code}</strong> — {cancelTarget.course_title}<br />
+              {cancelTarget.day.charAt(0) + cancelTarget.day.slice(1).toLowerCase()}, slot {cancelTarget.slot_number} · section {cancelTarget.section_name}
+            </p>
+            <label>
+              <span>Reason (optional)</span>
+              <textarea
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Teacher medical leave, room unavailable, etc."
+                rows={3}
+                style={{ font: "inherit", padding: 9, borderRadius: 8, border: "1px solid var(--line)", width: "100%" }}
+              />
+            </label>
+            <p className="muted" style={{ fontSize: 13 }}>
+              All enrolled students and the teacher will be notified in-app.
+            </p>
+            <div className="modal-actions">
+              <button className="btn-ghost" onClick={() => setCancelTarget(null)} disabled={cancelling}>Keep class</button>
+              <button className="btn-primary" onClick={doCancel} disabled={cancelling}>
+                {cancelling ? <><Loader2 size={16} className="spin" /> Cancelling…</> : "Cancel class"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

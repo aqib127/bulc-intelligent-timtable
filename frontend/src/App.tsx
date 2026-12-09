@@ -14,6 +14,7 @@ import TeachersPage from "./pages/TeachersPage";
 import RoomsPage from "./pages/RoomsPage";
 import SectionsPage from "./pages/SectionsPage";
 import DataImport from "./pages/DataImport";
+import ExtraClassesPage from "./pages/ExtraClassesPage";
 
 function Protected({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="/rooms" element={<RoomsPage />} />
             <Route path="/sections" element={<SectionsPage />} />
             <Route path="/data-import" element={<DataImport />} />
+            <Route path="/extra-classes" element={<ExtraClassesPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

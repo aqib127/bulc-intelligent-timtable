@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { AlertCircle } from "lucide-react";
 import { useAuth } from "../lib/auth";
@@ -21,9 +21,11 @@ export default function Login() {
     setBusy(true);
     const cleanIdentifier = identifier.trim();
     const cleanPassword = password.trim();
-    console.log("[login] identifier:", JSON.stringify(cleanIdentifier),
-                "password length:", cleanPassword.length,
-                "has leading/trailing space:", password !== cleanPassword);
+    console.log(
+      "[login] identifier:", JSON.stringify(cleanIdentifier),
+      "password length:", cleanPassword.length,
+      "has leading/trailing space:", password !== cleanPassword,
+    );
     try {
       await login(role, cleanIdentifier, cleanPassword);
       navigate("/", { replace: true });

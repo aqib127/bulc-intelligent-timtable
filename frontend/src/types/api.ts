@@ -37,6 +37,7 @@ export interface Teacher {
   department_id: number;
   employee_code: string;
   designation: string | null;
+  employment_type: string;
   max_weekly_hours: number;
   is_active: boolean;
 }
@@ -55,6 +56,7 @@ export interface Section {
   id: number;
   program_id: number;
   name: string;
+  batch_year: number;
   semester_number: number;
   student_strength: number;
   is_active: boolean;
@@ -80,6 +82,7 @@ export interface TimetableSummary {
 }
 
 export interface GridEntry {
+  entry_id: number;
   offering_id: number;
   day: string;
   slot_number: number;
@@ -120,4 +123,37 @@ export interface RescheduleResponse {
   penalty_before: number;
   penalty_after: number;
   runtime_s: number;
+}
+
+export interface CancellationRow {
+  id: number;
+  timetable_entry_id: number;
+  course_code: string;
+  course_title: string;
+  section_name: string;
+  day: string;
+  slot_number: number;
+  start_time: string;
+  end_time: string;
+  reason: string | null;
+  scope: string;
+  cancelled_at: string;
+}
+
+export interface CancelResponse {
+  id: number;
+  timetable_entry_id: number;
+  cancelled_by_user_id: number;
+  reason: string | null;
+  scope: string;
+  notified_students: number;
+}
+
+export interface NotificationRow {
+  id: number;
+  type: string;
+  title: string;
+  body: string | null;
+  is_read: boolean;
+  created_at: string;
 }

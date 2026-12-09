@@ -6,9 +6,7 @@ class GenerateRequest(BaseModel):
     algorithm: str = Field(default="SA", pattern="^(GA|SA)$")
     name: str | None = None
     seed: int = 42
-    # SA params
     iterations: int = Field(default=5000, ge=100, le=100_000)
-    # GA params
     generations: int = Field(default=50, ge=5, le=1_000)
 
 
@@ -38,6 +36,7 @@ class RescheduleResponse(BaseModel):
 
 
 class GridEntry(BaseModel):
+    entry_id: int
     offering_id: int
     day: str
     slot_number: int

@@ -5,6 +5,7 @@ from datetime import time
 
 from sqlalchemy import (
     String,
+    Text,
     Integer,
     Boolean,
     ForeignKey,
@@ -245,6 +246,11 @@ class TimetableEntry(Base, TimestampMixin):
         back_populates="timetable_entries"
     )
 
+    cancellations: Mapped[list["ClassCancellation"]] = relationship(
+        back_populates="timetable_entry",
+        cascade="all, delete-orphan",
+    )
+
     __table_args__ = (
         UniqueConstraint(
             "timetable_id",
@@ -263,3 +269,121 @@ class TimetableEntry(Base, TimestampMixin):
             name="ck_entry_session_type",
         ),
     )
+
+
+
+class CancellationScope(str, enum.Enum):
+    THIS_WEEK = "THIS_WEEK"
+    PERMANENT = "PERMANENT"
+
+
+class ClassCancellation(Base, TimestampMixin):
+    """A record of one cancelled class session.
+
+    TimetableEntry is preserved. A cancellation row points to it and
+    holds who cancelled it, why, and the scope of the cancellation.
+    """
+
+    __tablename__ = "class_cancellations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    timetable_entry_id: Mapped[int] = mapped_column(
+        ForeignKey("timetable_entries.id"),
+        nullable=False,
+    )
+
+    cancelled_by_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+    )
+
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    scope: Mapped[CancellationScope] = mapped_column(
+        Enum(CancellationScope, native_enum=False),
+        default=CancellationScope.THIS_WEEK,
+        nullable=False,
+    )
+
+    cancelled_for_date: Mapped[str | None] = mapped_column(
+        String(20), nullable=True,
+    )
+
+    timetable_entry: Mapped["TimetableEntry"] = relationship(
+        back_populates="cancellations",
+    )
+
+
+class NotificationType(str, enum.Enum):
+    CLASS_CANCELLED = "CLASS_CANCELLED"
+    EXTRA_CLASS = "EXTRA_CLASS"
+    TIMETABLE_CHANGED = "TIMETABLE_CHANGED"
+    GENERAL = "GENERAL"
+
+
+class Notification(Base, TimestampMixin):
+    """In-app notification for one user."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False,
+    )
+
+    type: Mapped[NotificationType] = mapped_column(
+        Enum(NotificationType, native_enum=False),
+        default=NotificationType.GENERAL,
+        nullable=False,
+    )
+
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    related_entity: Mapped[str | None] = mapped_column(
+        String(100), nullable=True,
+    )
+
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+
+class ExtraClass(Base, TimestampMixin):
+    """A supplementary class scheduled outside the base timetable.
+
+    Lives in its own table so the base timetable's unique constraints
+    (one session per room+slot, one session per offering+slot) are
+    not violated. Rendered as an overlay on the student/teacher grid.
+    """
+
+    __tablename__ = "extra_classes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    course_offering_id: Mapped[int] = mapped_column(
+        ForeignKey("course_offerings.id"),
+        nullable=False,
+    )
+
+    room_id: Mapped[int] = mapped_column(
+        ForeignKey("rooms.id"),
+        nullable=False,
+    )
+
+    time_slot_id: Mapped[int] = mapped_column(
+        ForeignKey("time_slots.id"),
+        nullable=False,
+    )
+
+    scheduled_by_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+    )
+
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    course_offering: Mapped["CourseOffering"] = relationship()
+    room: Mapped["Room"] = relationship()
+    time_slot: Mapped["TimeSlot"] = relationship()

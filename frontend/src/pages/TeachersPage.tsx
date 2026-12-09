@@ -82,7 +82,7 @@ export default function TeachersPage() {
         });
       } else {
         const u = await api.post<{ id: number }>("/auth/register", {
-          email: `t-${form.employee_code.toLowerCase()}@bulc.edu.pk`,
+          email: `t-${form.employee_code.replace(/^[Tt]-/, "").toLowerCase()}@bulc.edu.pk`,
           full_name: `Teacher ${form.employee_code}`,
           password: "Teacher@123456",
           role: "TEACHER",

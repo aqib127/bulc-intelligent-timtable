@@ -1,6 +1,4 @@
-"""Persistence helpers: save a TimetableState to Timetable/TimetableEntry,
-and load it back for grid display.
-"""
+"""Persistence helpers: save a TimetableState and load it back for grid display."""
 
 from __future__ import annotations
 
@@ -152,6 +150,7 @@ async def get_grid(
             continue
 
         grid.append(GridEntry(
+            entry_id=e.id,
             offering_id=e.course_offering_id,
             day=slot.day.value,
             slot_number=slot.slot_number,

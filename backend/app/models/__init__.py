@@ -18,6 +18,11 @@ from app.models.resources import (
 
 from app.models.scheduling import (
     TimeSlot,
+    ClassCancellation,
+    CancellationScope,
+    Notification,
+    NotificationType,
+    ExtraClass,
     WeekDay,
     TeacherAvailability,
     AvailabilityStatus,
@@ -50,5 +55,10 @@ __all__ = [
     "CourseOffering",
     "Timetable",
     "TimetableEntry",
+    "ClassCancellation",
+    "CancellationScope",
+    "Notification",
+    "NotificationType",
+    "ExtraClass",
     "StudentCourseRegistration",
 ]
