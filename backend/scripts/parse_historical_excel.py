@@ -206,6 +206,6 @@ def main(xlsx, out):
 
 
 if __name__ == "__main__":
-    xlsx = Path(sys.argv[1]) if len(sys.argv)>1 else Path("datasets/historical/Finalize Timetable Fall 2026(2).xlsx")
+    xlsx = Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parent.parent.parent / "datasets" / "historical" / "Finalize Timetable Fall 2026(2).xlsx"
     if not xlsx.exists(): sys.exit(f"File not found: {xlsx}")
-    main(xlsx, Path("datasets/historical"))
+    main(xlsx, Path(__file__).resolve().parent.parent.parent / "datasets" / "historical")

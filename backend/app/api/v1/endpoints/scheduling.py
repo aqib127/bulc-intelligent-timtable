@@ -32,6 +32,24 @@ from app.services.timetable_service import (
 router = APIRouter(prefix="/scheduling", tags=["Scheduling"])
 DB = Annotated[AsyncSession, Depends(get_db)]
 
+async def _latest_data_change(db: AsyncSession):
+    """Return the max updated_at across tables that affect scheduling."""
+    from datetime import datetime
+    from sqlalchemy import func
+    from app.models.academic import Department, Course, Section
+    from app.models.resources import Room, Teacher
+    from app.models.scheduling import CourseOffering, TimeSlot, TeacherAvailability
+
+    candidates = []
+    for model in (Department, Course, Section, Teacher, Room, TimeSlot,
+                  CourseOffering, TeacherAvailability):
+        m = (await db.execute(select(func.max(model.updated_at)))).scalar()
+        if m is not None:
+            candidates.append(m)
+    return max(candidates) if candidates else None
+
+
+
 
 async def _load_state_from_timetable(
     db: AsyncSession, timetable_id: int,
@@ -180,12 +198,14 @@ async def reschedule_endpoint(
 @router.get("/timetables", response_model=list[TimetableSummary])
 async def list_tt(db: DB, _: ReadOnlyUser):
     rows = await list_timetables(db)
+    latest = await _latest_data_change(db)
     return [
         TimetableSummary(
             id=r.id, name=r.name, algorithm_name=r.algorithm_name,
             version=r.version, hard_violations=r.hard_violations,
             soft_penalty=r.soft_penalty, status=r.status,
             created_at=r.created_at.isoformat(),
+            is_outdated=(latest is not None and r.created_at < latest),
         )
         for r in rows
     ]

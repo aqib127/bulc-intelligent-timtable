@@ -124,6 +124,9 @@ async def cancel_entry(
         if teacher:
             recipients.add(teacher.user_id)
 
+    # Include the actor so their own bell reflects the action they just took
+    recipients.add(current_user.id)
+
     for uid in recipients:
         db.add(Notification(
             user_id=uid,

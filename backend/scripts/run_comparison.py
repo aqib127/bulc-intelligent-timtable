@@ -17,7 +17,7 @@ from app.algorithms.validator import validate
 from app.db.session import AsyncSessionLocal
 from app.models.academic import AcademicTerm
 
-OUT_DIR = Path("docs/algorithms")
+OUT_DIR = Path(__file__).resolve().parent.parent / "docs" / "algorithms"
 
 
 def _downsample(history, n=100):

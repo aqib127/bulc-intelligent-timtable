@@ -23,6 +23,22 @@ function Protected({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** Only ADMIN can view the wrapped page; others are redirected home. */
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role !== "ADMIN") return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+/** ADMIN or TEACHER can view the wrapped page; students redirected home. */
+function AdminOrTeacher({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role !== "ADMIN" && user?.role !== "TEACHER") {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}
+
 function RoleHome() {
   const { user } = useAuth();
   if (user?.role === "TEACHER") return <TeacherDashboard />;
@@ -43,16 +59,48 @@ export default function App() {
               </Protected>
             }
           >
+            {/* Home — role-specific dashboard */}
             <Route index element={<RoleHome />} />
-            <Route path="/schedules" element={<Schedules />} />
-            <Route path="/schedules/:id" element={<Schedules />} />
-            <Route path="/departments" element={<DepartmentsPage />} />
-            <Route path="/courses" element={<CoursesPage />} />
-            <Route path="/teachers" element={<TeachersPage />} />
-            <Route path="/rooms" element={<RoomsPage />} />
-            <Route path="/sections" element={<SectionsPage />} />
-            <Route path="/data-import" element={<DataImport />} />
-            <Route path="/extra-classes" element={<ExtraClassesPage />} />
+
+            {/* Admin-only: scheduling, catalogue management, imports */}
+            <Route
+              path="/schedules"
+              element={<AdminOnly><Schedules /></AdminOnly>}
+            />
+            <Route
+              path="/schedules/:id"
+              element={<AdminOnly><Schedules /></AdminOnly>}
+            />
+            <Route
+              path="/departments"
+              element={<AdminOnly><DepartmentsPage /></AdminOnly>}
+            />
+            <Route
+              path="/courses"
+              element={<AdminOnly><CoursesPage /></AdminOnly>}
+            />
+            <Route
+              path="/teachers"
+              element={<AdminOnly><TeachersPage /></AdminOnly>}
+            />
+            <Route
+              path="/rooms"
+              element={<AdminOnly><RoomsPage /></AdminOnly>}
+            />
+            <Route
+              path="/sections"
+              element={<AdminOnly><SectionsPage /></AdminOnly>}
+            />
+            <Route
+              path="/data-import"
+              element={<AdminOnly><DataImport /></AdminOnly>}
+            />
+
+            {/* Admin + Teacher: extra class requests */}
+            <Route
+              path="/extra-classes"
+              element={<AdminOrTeacher><ExtraClassesPage /></AdminOrTeacher>}
+            />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

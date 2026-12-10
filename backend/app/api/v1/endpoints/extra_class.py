@@ -1,10 +1,4 @@
-"""Extra class scheduler: suggest and schedule supplementary sessions.
-
-The suggest endpoint evaluates every (day, slot, room) combination
-considering enrolled students' existing classes, the teacher's
-availability, and room suitability. Returns candidates ranked by
-how many students can attend, then by room capacity fit.
-"""
+"""Extra class scheduler: suggest and schedule supplementary sessions."""
 
 from typing import Annotated
 
@@ -13,17 +7,19 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies.auth import get_current_user
+from app.api.dependencies.auth import require_roles
 from app.db.session import get_db
 from app.models.academic import Course, Section
 from app.models.resources import Room, RoomType, Student, Teacher, User, UserRole
 from app.models.scheduling import (
     AvailabilityStatus,
+    ClassCancellation,
     CourseOffering,
     ExtraClass,
     Notification,
     NotificationType,
     TeacherAvailability,
+    Timetable,
     TimetableEntry,
     TimeSlot,
 )
@@ -31,8 +27,12 @@ from app.models.scheduling import (
 router = APIRouter(prefix="/extra-class", tags=["Extra Class"])
 DB = Annotated[AsyncSession, Depends(get_db)]
 
-
-# ---- Schemas ---------------------------------------------------------------
+# A dependency that validates the role BEFORE the request body is parsed.
+# This makes bad-body requests return 403 (RBAC) rather than 422 (validation)
+# for users who aren't allowed to touch the endpoint at all.
+AdminOrTeacher = Annotated[
+    User, Depends(require_roles("ADMIN", "TEACHER")),
+]
 
 
 class SuggestRequest(BaseModel):
@@ -87,77 +87,72 @@ class ExtraClassRow(BaseModel):
     scheduled_at: str
 
 
-# ---- Helpers ---------------------------------------------------------------
+async def _verify_offering_ownership(
+    db: AsyncSession, offering_id: int, current_user: User,
+) -> Teacher:
+    """Confirm the user owns this offering (teacher) or is admin.
 
-
-async def _resolve_teacher_scope(
-    current_user: User, db: AsyncSession,
-) -> Teacher | None:
-    """Teacher role → their Teacher row. Admin → None (unrestricted)."""
-    if current_user.role == UserRole.STUDENT:
-        raise HTTPException(403, "Students cannot schedule extra classes.")
-    if current_user.role == UserRole.TEACHER:
-        t = (await db.execute(
-            select(Teacher).where(Teacher.user_id == current_user.id)
-        )).scalar_one_or_none()
-        if t is None:
-            raise HTTPException(404, "Teacher profile not found.")
-        return t
-    return None
-
-
-async def _offering_context(db: AsyncSession, offering_id: int):
-    """Load offering + course + section + teacher, or 404."""
+    Returns the Teacher owning the offering when the caller is a TEACHER
+    (used for further filtering). Raises 404/403 otherwise.
+    """
     offering = await db.get(CourseOffering, offering_id)
     if offering is None:
         raise HTTPException(404, "Course offering not found.")
-    course = await db.get(Course, offering.course_id)
-    section = await db.get(Section, offering.section_id)
-    teacher = await db.get(Teacher, offering.teacher_id) if offering.teacher_id else None
-    teacher_user = await db.get(User, teacher.user_id) if teacher else None
-    return offering, course, section, teacher, teacher_user
-
-
-# ---- Suggest ---------------------------------------------------------------
+    if current_user.role == UserRole.ADMIN:
+        teacher = await db.get(Teacher, offering.teacher_id) if offering.teacher_id else None
+        if teacher is None:
+            raise HTTPException(400, "Offering has no teacher assigned.")
+        return teacher
+    # current_user is TEACHER (guaranteed by dependency)
+    teacher = (await db.execute(
+        select(Teacher).where(Teacher.user_id == current_user.id)
+    )).scalar_one_or_none()
+    if teacher is None:
+        raise HTTPException(404, "Teacher profile not found.")
+    if offering.teacher_id != teacher.id:
+        raise HTTPException(403, "You can only schedule extra classes for your own courses.")
+    return teacher
 
 
 @router.post("/suggest", response_model=SuggestResponse)
 async def suggest_slots(
     payload: SuggestRequest,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: AdminOrTeacher,
     db: DB,
 ):
-    scope = await _resolve_teacher_scope(current_user, db)
-    offering, course, section, teacher, teacher_user = await _offering_context(
-        db, payload.offering_id,
-    )
+    """Suggest the best (slot, room) combinations for an extra class.
 
-    if scope is not None and teacher is not None and teacher.id != scope.id:
-        raise HTTPException(403, "You can only schedule extra classes for your own courses.")
+    Evaluates every non-break slot against:
+      - teacher availability (must not be UNAVAILABLE)
+      - teacher's existing classes (must not clash)
+      - enrolled students' existing classes (any clash = attendance loss)
+      - room capacity, type, and existing bookings
+    Ranks candidates by student attendance % first, then by slot number.
+    """
+    teacher = await _verify_offering_ownership(db, payload.offering_id, current_user)
 
-    if course is None or section is None or teacher is None:
-        raise HTTPException(400, "Offering is missing course, section, or teacher.")
+    offering = await db.get(CourseOffering, payload.offering_id)
+    course = await db.get(Course, offering.course_id)
+    section = await db.get(Section, offering.section_id)
+    teacher_user = await db.get(User, teacher.user_id)
+    if course is None or section is None:
+        raise HTTPException(400, "Offering is missing course or section.")
 
-    # Enrolled students
     students = (await db.execute(
         select(Student).where(Student.section_id == section.id)
     )).scalars().all()
     if not students:
         raise HTTPException(400, "No enrolled students for this section.")
 
-    # Students' existing timetables — one active timetable lookup
-    from app.models.scheduling import Timetable
     active_tt = (await db.execute(
         select(Timetable).order_by(Timetable.created_at.desc()).limit(1)
     )).scalar_one_or_none()
 
-    student_busy: dict[tuple[int, int], set[int]] = {}  # (day_slot_id, slot_id) → user_ids
-    # Simplify: map (slot_id) → set of user_ids that are busy in that slot
-    # (we ignore cancelled entries — they're "free" for the student now)
-    from app.models.scheduling import ClassCancellation
     cancelled_entry_ids = set(
         (await db.execute(select(ClassCancellation.timetable_entry_id))).scalars().all()
     )
+
+    student_busy: dict[int, set[int]] = {}
     if active_tt is not None:
         rows = (await db.execute(
             select(TimetableEntry, CourseOffering)
@@ -167,23 +162,18 @@ async def suggest_slots(
         for entry, o in rows:
             if entry.id in cancelled_entry_ids:
                 continue
-            # which students does this entry affect? those in o.section_id
             for s in students:
                 if s.section_id == o.section_id:
                     student_busy.setdefault(entry.time_slot_id, set()).add(s.user_id)
 
-    # Teacher availability map
     avail_rows = (await db.execute(
         select(TeacherAvailability).where(TeacherAvailability.teacher_id == teacher.id)
     )).scalars().all()
-    teacher_avail = {
-        a.time_slot_id: a.status for a in avail_rows
-    }
+    teacher_avail = {a.time_slot_id: a.status for a in avail_rows}
 
-    # Teacher's own busy slots (their other classes in this timetable)
     teacher_busy_slots: set[int] = set()
     if active_tt is not None:
-        t_rows = (await db.execute(
+        t_slots = (await db.execute(
             select(TimetableEntry.time_slot_id)
             .join(CourseOffering, CourseOffering.id == TimetableEntry.course_offering_id)
             .where(
@@ -191,10 +181,9 @@ async def suggest_slots(
                 CourseOffering.teacher_id == teacher.id,
             )
         )).scalars().all()
-        teacher_busy_slots = set(t_rows)
+        teacher_busy_slots = set(t_slots)
 
-    # Room bookings across the active timetable + existing extra classes
-    room_busy: dict[int, set[int]] = {}  # room_id → set of slot_ids
+    room_busy: dict[int, set[int]] = {}
     if active_tt is not None:
         r_rows = (await db.execute(
             select(TimetableEntry.room_id, TimetableEntry.time_slot_id)
@@ -209,7 +198,6 @@ async def suggest_slots(
     for rid, sid in ex_rows:
         room_busy.setdefault(rid, set()).add(sid)
 
-    # Candidate rooms: any active room fitting capacity + suitable type
     rooms = (await db.execute(select(Room).where(Room.is_active.is_(True)))).scalars().all()
     is_lab_course = course.course_type == "LAB"
     eligible_rooms = [
@@ -219,25 +207,20 @@ async def suggest_slots(
              or (not is_lab_course and r.room_type != RoomType.LABORATORY))
     ]
 
-    all_slots = (await db.execute(select(TimeSlot).where(TimeSlot.is_break.is_(False)))).scalars().all()
+    all_slots = (await db.execute(
+        select(TimeSlot).where(TimeSlot.is_break.is_(False))
+    )).scalars().all()
 
-    candidates: list[Candidate] = []
     student_ids = {s.user_id for s in students}
     total_students = len(student_ids)
+    candidates: list[Candidate] = []
 
     for slot in all_slots:
-        # teacher must not be busy and must not be UNAVAILABLE
         status = teacher_avail.get(slot.id, AvailabilityStatus.AVAILABLE)
-        teacher_ok = (slot.id not in teacher_busy_slots
-                      and status != AvailabilityStatus.UNAVAILABLE)
-        if not teacher_ok:
+        if slot.id in teacher_busy_slots or status == AvailabilityStatus.UNAVAILABLE:
             continue
-
-        # students busy in this slot
         busy_ids = student_busy.get(slot.id, set())
         attendance = total_students - len(busy_ids & student_ids)
-
-        # find at least one free room
         for room in eligible_rooms:
             if slot.id in room_busy.get(room.id, set()):
                 continue
@@ -252,13 +235,11 @@ async def suggest_slots(
                 student_attendance=attendance,
                 student_total=total_students,
                 attendance_pct=round(100.0 * attendance / total_students, 1),
-                teacher_available=teacher_ok,
+                teacher_available=True,
                 room_ok=True,
             ))
 
-    # Rank: attendance_pct desc, then earlier slot, then smaller room
     candidates.sort(key=lambda c: (-c.attendance_pct, c.slot_number, c.room_code))
-    top = candidates[:15]
 
     return SuggestResponse(
         offering_id=offering.id,
@@ -267,32 +248,27 @@ async def suggest_slots(
         section_name=section.name,
         teacher_name=teacher_user.full_name if teacher_user else "—",
         student_total=total_students,
-        candidates=top,
+        candidates=candidates[:15],
     )
-
-
-# ---- Schedule --------------------------------------------------------------
 
 
 @router.post("/schedule", response_model=ExtraClassRow)
 async def schedule_extra(
     payload: ScheduleRequest,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: AdminOrTeacher,
     db: DB,
 ):
-    scope = await _resolve_teacher_scope(current_user, db)
-    offering, course, section, teacher, teacher_user = await _offering_context(
-        db, payload.offering_id,
-    )
-    if scope is not None and teacher is not None and teacher.id != scope.id:
-        raise HTTPException(403, "You can only schedule extra classes for your own courses.")
+    teacher = await _verify_offering_ownership(db, payload.offering_id, current_user)
+    offering = await db.get(CourseOffering, payload.offering_id)
+    course = await db.get(Course, offering.course_id)
+    section = await db.get(Section, offering.section_id)
+    teacher_user = await db.get(User, teacher.user_id)
 
     slot = await db.get(TimeSlot, payload.time_slot_id)
     room = await db.get(Room, payload.room_id)
     if slot is None or room is None:
         raise HTTPException(404, "Time slot or room not found.")
 
-    # Re-check no clash
     conflict_tt = (await db.execute(
         select(TimetableEntry).where(
             TimetableEntry.room_id == room.id,
@@ -321,7 +297,6 @@ async def schedule_extra(
     db.add(ec)
     await db.flush()
 
-    # Notify enrolled students + the teacher
     students = (await db.execute(
         select(Student).where(Student.section_id == offering.section_id)
     )).scalars().all()
@@ -334,7 +309,8 @@ async def schedule_extra(
     recipients = {s.user_id for s in students}
     if teacher is not None:
         recipients.add(teacher.user_id)
-
+    # Include the actor so their own bell reflects the action they just took
+    recipients.add(current_user.id)
     for uid in recipients:
         db.add(Notification(
             user_id=uid,
@@ -364,12 +340,9 @@ async def schedule_extra(
     )
 
 
-# ---- List ------------------------------------------------------------------
-
-
 @router.get("/me", response_model=list[ExtraClassRow])
 async def my_extra_classes(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_roles("ADMIN", "TEACHER", "STUDENT"))],
     db: DB,
 ):
     stmt = (
@@ -397,39 +370,34 @@ async def my_extra_classes(
             return []
         stmt = stmt.where(CourseOffering.teacher_id == teacher.id)
 
-    rows = (await db.execute(
-        stmt.order_by(ExtraClass.created_at.desc())
-    )).all()
-
+    rows = (await db.execute(stmt.order_by(ExtraClass.created_at.desc()))).all()
     return [
         ExtraClassRow(
-            id=ec.id,
-            offering_id=off.id,
-            course_code=course.code,
-            course_title=course.title,
+            id=ec.id, offering_id=off.id,
+            course_code=course.code, course_title=course.title,
             section_name=section.name,
             teacher_name=teacher_user.full_name if teacher_user else "—",
-            day=slot.day.value,
-            slot_number=slot.slot_number,
+            day=slot.day.value, slot_number=slot.slot_number,
             start_time=slot.start_time.strftime("%H:%M"),
             end_time=slot.end_time.strftime("%H:%M"),
-            room_code=room.room_code,
-            notes=ec.notes,
+            room_code=room.room_code, notes=ec.notes,
             scheduled_at=ec.created_at.isoformat(),
         )
         for ec, off, course, section, slot, room, teacher, teacher_user in rows
     ]
 
 
-# ---- Offers for teacher dropdown -------------------------------------------
-
-
 @router.get("/my-offerings")
 async def my_offerings(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: AdminOrTeacher,
     db: DB,
 ):
-    """Offerings the current user can schedule extra classes for."""
+    """Offerings the current user can schedule extra classes for.
+
+    Admin: all active offerings.
+    Teacher: only offerings assigned to them.
+    Student: 403 — role is verified by the AdminOrTeacher dependency.
+    """
     stmt = (
         select(CourseOffering, Course, Section, Teacher, User)
         .join(Course, Course.id == CourseOffering.course_id)

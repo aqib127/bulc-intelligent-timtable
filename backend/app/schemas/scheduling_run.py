@@ -68,4 +68,5 @@ class TimetableSummary(BaseModel):
     soft_penalty: float
     status: str
     created_at: str
+    is_outdated: bool = False
     model_config = ConfigDict(from_attributes=True)

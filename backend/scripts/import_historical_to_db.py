@@ -182,5 +182,5 @@ async def run(csv_dir: Path):
 
 
 if __name__ == "__main__":
-    d = Path(sys.argv[1]) if len(sys.argv)>1 else Path("datasets/historical")
+    d = Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parent.parent.parent / "datasets" / "historical"
     asyncio.run(run(d))

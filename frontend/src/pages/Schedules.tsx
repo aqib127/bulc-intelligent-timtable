@@ -401,6 +401,7 @@ function ScheduleGrid({ timetableId }: { timetableId: number }) {
       setCancelTarget(null);
       setCancelReason("");
       await reload();
+      window.dispatchEvent(new CustomEvent("iutsos:notifications-changed"));
     } catch (err) {
       setError(apiErrorMessage(err));
     } finally {

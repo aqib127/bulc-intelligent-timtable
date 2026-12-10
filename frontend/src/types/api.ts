@@ -79,6 +79,7 @@ export interface TimetableSummary {
   soft_penalty: number;
   status: string;
   created_at: string;
+  is_outdated: boolean;
 }
 
 export interface GridEntry {

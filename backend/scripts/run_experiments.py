@@ -20,7 +20,7 @@ from app.algorithms.validator import validate
 from app.db.session import AsyncSessionLocal
 from app.models.academic import AcademicTerm
 
-OUT = Path("docs/algorithms")
+OUT = Path(__file__).resolve().parent.parent / "docs" / "algorithms"
 OUT.mkdir(parents=True, exist_ok=True)
 
 

@@ -100,7 +100,7 @@ Both metaheuristics share one representation:
 
 ### 2.2 Genetic Algorithm
 
-**Initial population:** 1 greedy baseline + 99 K-local perturbations (K ∈ [2, 5] moves per chromosome), all feasible by construction.
+**Initial population:** 1 greedy baseline + 99 K-local perturbations (K in [2, 5] moves per chromosome), all feasible by construction.
 
 **Selection:** tournament of k = 3.
 
@@ -132,7 +132,7 @@ Every move is checked against H1–H10 before being accepted.
 
 Given a disruption (teacher unavailable across a set of slots, or a room closed for the week), we:
 
-1. Identify **affected** sessions (`room_id ∈ closed` OR a teacher-slot pair matches).
+1. Identify **affected** sessions (`room_id in closed` OR a teacher-slot pair matches).
 2. Remove only affected sessions from the completed timetable — the other 92 %+ stay fixed.
 3. Re-insert each removed session greedily, hardest-first, with `first_violation` against the current state.
 
@@ -266,7 +266,7 @@ We acknowledge GA's lower variance (σ = 26 vs 98) but argue it does not compens
 
 ### 5.3 Limitations
 
-- **Synthetic dataset.** Real BULC data (previous-semester Excel) has not yet been loaded. The assumption "section strength ∈ {25, 50}" and the room capacities are educated guesses; a real dataset will change both feasibility and soft scores.
+- **Synthetic dataset.** Real BULC data (previous-semester Excel) has not yet been loaded. The assumption "section strength in {25, 50}" and the room capacities are educated guesses; a real dataset will change both feasibility and soft scores.
 - **Lab scheduling simplification.** The CCP spec says lab sessions must be "consecutive slots"; we interpreted this as consecutive *slot numbers*, permitting the mid-day gap. A stricter "wall-clock consecutive" interpretation would reduce the feasible set and may require larger lab rooms to fit tighter windows.
 - **Friday prayer.** The current seed places no break slots; H9 passes trivially. A real BULC timetable will include a non-scheduling Friday prayer window, and H9 becomes a live constraint.
 - **Single-objective.** Weighted scalarization is used throughout. A Pareto-front approach (bonus mark) is not implemented.
@@ -310,6 +310,64 @@ IUTSOS demonstrates that a small team can replace a multi-day manual process wit
 6. SQLAlchemy 2.0 documentation — https://docs.sqlalchemy.org
 
 ---
+## 6.1 Extended System Features
+
+Beyond the core scheduling engine, the deployed system includes:
+
+- **Role-based access control** verified by `backend/scripts/audit_permissions.py`,
+  which tests 25 endpoints × 3 roles and confirms that admin has full access,
+  teachers are scoped to their own offerings, and students have read-only
+  visibility into their section's timetable. The audit is runnable in CI.
+- **Bulk data import** via `POST /teacher-availability/bulk-import` (CSV,
+  per-teacher × per-slot statuses) and the Data Import Center UI (departments,
+  courses, rooms, teacher availability).
+- **Class cancellation** with automatic in-app notifications to every enrolled
+  student and the teacher (table: `class_cancellations`).
+- **Extra class scheduler** that evaluates every (day, slot, room) combination
+  against enrolled students' existing classes, teacher availability, and room
+  occupancy, ranks candidates by attendance percentage, and notifies recipients
+  on confirmation (table: `extra_classes`).
+- **Notification system** (table: `notifications`) with polling-based UI
+  (sidebar bell + unread count), mark-read API, and role-aware filtering.
+- **Dark/light theme** toggle persisted in `localStorage`.
+- **Historical dataset parser** (`backend/scripts/parse_historical_excel.py`)
+  that ingests the university's Fall 2026 Excel and imports it via
+  `import_historical_to_db.py` as a separate `HISTORICAL` timetable for
+  baseline comparison.
+
+## 6.2 Ownership Enforcement
+
+Role-based access control (§6.1) establishes *who can call what*. A stricter
+requirement is *who owns what* — a teacher must not be able to modify
+another teacher's schedule even though both hold the same role.
+
+The backend enforces ownership in two places:
+
+- **Cancellation** (`app/api/v1/endpoints/cancellation.py`): the `cancel_entry`
+  handler resolves the caller's `Teacher` record and rejects any request whose
+  `offering.teacher_id` differs from the caller's id with HTTP 403 before any
+  state is written.
+- **Extra class** (`app/api/v1/endpoints/extra_class.py`): the
+  `_verify_offering_ownership` helper performs the same check on `suggest`,
+  `schedule`, and any other endpoint that mutates a course offering.
+
+The frontend additionally enforces this in the routing layer (`App.tsx`):
+admin-only pages redirect non-admin users to their role-specific dashboard,
+so teachers cannot even load the Schedules grid that renders cancel buttons.
+
+`backend/scripts/audit_ownership.py` provides empirical proof:
+
+| Test | Expected | Actual |
+|---|---|---|
+| Teacher 1 cancels their own class | 200/409 (allowed) | 200 |
+| Teacher 1 cancels Teacher 2's class | **403 (denied)** | 403 |
+| Teacher 1 schedules extra class for Teacher 2's course | **403 (denied)** | 403 |
+| Teacher 1 cancels non-existent entry | 404 (RBAC passed, resource absent) | 404 |
+| Teacher 2 cancels their own class | 200/409 (allowed) | 200 |
+
+All five checks pass. Ownership is enforced as a hard security property:
+even a teacher who crafts a raw API call targeting another teacher's
+`timetable_entry_id` receives 403.
 
 ## Appendix A — Repository structure
 bulc-intelligent-timtable/
